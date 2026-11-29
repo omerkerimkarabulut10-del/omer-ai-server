@@ -153,7 +153,7 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
  <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • TR</button>
 <button class="ib" id="menu" type="button" title="Ayarlar">⋮</button></header>
  <div id="chat">
-  <div id="search-status" role="status" aria-live="polite">Soruyu yorumlayıp web'de araştırıyor…</div>
+  <div id="search-status" role="status" aria-live="polite">Google'da araştırıp kaynakları kontrol ediyor…</div>
   <div id="wel"><div class="logo" id="wel-logo"></div>
    <h2><span>ÖMER AI Ultimate'e Hoş Geldiniz</span></h2>
    <p>Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.</p>
@@ -261,7 +261,7 @@ document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
       self.addEventListener('install', e => { self.skipWaiting(); });
       self.addEventListener('activate', e => { e.waitUntil(clients.claim()); });
       self.addEventListener('fetch', e => {
-        if (e.request.method !== 'GET') return;
+      if (e.request.method !== 'GET') return;
         e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
       });
     `;
@@ -401,7 +401,7 @@ function stripLatex(str){
     '\\equiv':'≡', '\\sim':'~', '\\rightarrow':'→', '\\leftarrow':'←', '\\Rightarrow':'⇒',
     '\\Leftarrow':'⇐', '\\left':'', '\\right':'', '\\Bigl':'', '\\Bigr':'', '\\bigl':'', '\\bigr':'',
     '\\qquad':' ', '\\quad':' ', '\\!':'', '\\,':' ', '\\;':' ', '\\\\':'\n'
-  };
+   };
   for(const [k,v] of Object.entries(symMap)){
     out = out.split(k).join(v);
   }
@@ -417,7 +417,7 @@ function stripLatex(str){
   return out;
 }
 
- function code(l,c){
+function code(l,c){
   const h=/^(html|htm)$/i.test(l)||/^\s*<!doctype html/i.test(c)||/<html[\s>]/i.test(c)||/<canvas[\s>]/i.test(c);
   return `<div class="cb"><div class="ch"><span>${esc(l||'kod')}</span><span><button type="button" data-a="copy">Kopyala</button>${h?'<button type="button" data-a="dl">İndir</button><button type="button" class="run" data-a="run">▶ Çalıştır</button>':''}</span></div><pre><code>${esc(c)}</code></pre></div>`;
 }
