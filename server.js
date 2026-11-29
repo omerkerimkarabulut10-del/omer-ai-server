@@ -287,51 +287,103 @@ async function isSafePublicUrl(value) {
   } catch (_) { return false; }
 }
 
+
 async function readSourcesInBrowser(sources) {
   if (!Array.isArray(sources) || !sources.length) return [];
+
   let browser;
+
   try {
-    const puppeteer = require('puppeteer');
+    const chromium = require('@sparticuz/chromium');
+    const puppeteer = require('puppeteer-core');
+
     browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport,
+      executablePath: await chromium.executablePath(),
+      headless: true
     });
+
     const pages = [];
+
     for (const source of sources.slice(0, 5)) {
       if (!source?.url || !(await isSafePublicUrl(source.url))) continue;
+
       let page;
+
       try {
         page = await browser.newPage();
+
         await page.setViewport({ width: 1365, height: 900 });
-        await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36');
+
+        await page.setUserAgent(
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
+        );
+
         await page.setRequestInterception(true);
+
         page.on('request', async request => {
           const type = request.resourceType();
-          if (['image', 'media', 'font'].includes(type)) return request.abort().catch(() => {});
-          if (request.isNavigationRequest() && !(await isSafePublicUrl(request.url()))) {
+
+          if (['image', 'media', 'font'].includes(type)) {
             return request.abort().catch(() => {});
-            }
+          }
+
+          if (
+            request.isNavigationRequest() &&
+            !(await isSafePublicUrl(request.url()))
+          ) {
+            return request.abort().catch(() => {});
+          }
+
           return request.continue().catch(() => {});
         });
-        await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 18000 });
-        await page.waitForTimeout(700);
-        const content = await page.evaluate(() => {
-          for (const el of document.querySelectorAll('script,style,noscript,svg,nav,footer,header,aside,[role="navigation"],[aria-hidden="true"]')) el.remove();
-          return (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 9000);
+
+        await page.goto(source.url, {
+          waitUntil: 'domcontentloaded',
+          timeout: 18000
         });
+
+        await new Promise(resolve => setTimeout(resolve, 700));
+
+        const content = await page.evaluate(() => {
+          for (const el of document.querySelectorAll(
+            'script,style,noscript,svg,nav,footer,header,aside,[role="navigation"],[aria-hidden="true"]'
+          )) {
+            el.remove();
+          }
+
+          return (document.body?.innerText || '')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+            .slice(0, 9000);
+        });
+
         if (content && content.length > 120) {
-          pages.push({ title: String(source.title || '').slice(0, 200), url: source.url, text: content });
+          pages.push({
+            title: String(source.title || '').slice(0, 200),
+            url: source.url,
+            text: content
+          });
         }
+
       } catch (error) {
-        console.warn('Kaynak sayfası okunamadı:', source.url, error.message);
+        console.warn(
+          'Kaynak sayfası okunamadı:',
+          source.url,
+          error.message
+        );
       } finally {
         if (page) await page.close().catch(() => {});
       }
     }
+
     return pages;
+
   } catch (error) {
     console.warn('Tarayıcı başlatılamadı:', error.message);
     return [];
+
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
@@ -348,20 +400,20 @@ async function googleSearchResearch(question, plan) {
   const sources = [];
 
   try {
-    const puppeteer = require('puppeteer');
+    const chromium = require('@sparticuz/chromium');
+    const puppeteer = require('puppeteer-core');
 
     browser = await puppeteer.launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage'
-      ]
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport,
+      executablePath: await chromium.executablePath(),
+      headless: true
     });
 
     const page = await browser.newPage();
 
     await page.setViewport({ width: 1365, height: 900 });
+
     await page.setUserAgent(
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
     );
@@ -380,15 +432,18 @@ async function googleSearchResearch(question, plan) {
 
       const results = await page.evaluate(() => {
         const items = [];
-        const links = document.querySelectorAll('#search a:has(h3)');
+        const links = document.querySelectorAll('#search a');
 
         for (const link of links) {
           const heading = link.querySelector('h3');
           if (!heading) continue;
 
           const url = link.href;
-          if (!url.startsWith('https://') &&
-              !url.startsWith('http://')) continue;
+
+          if (
+            !url.startsWith('https://') &&
+            !url.startsWith('http://')
+          ) continue;
 
           const parent = link.parentElement?.parentElement;
 
@@ -406,6 +461,7 @@ async function googleSearchResearch(question, plan) {
         if (!item.title || !item.url) continue;
 
         let hostname;
+
         try {
           hostname = new URL(item.url).hostname;
         } catch (_) {
@@ -429,7 +485,7 @@ async function googleSearchResearch(question, plan) {
 
     if (!sources.length) {
       throw new Error(
-        'Google arama sonuçları alınamadı. Google erişimi engellemiş veya CAPTCHA göstermiş olabilir.'
+        'Google sonuçları alınamadı. Google erişimi engellemiş veya CAPTCHA göstermiş olabilir.'
       );
     }
 
@@ -450,9 +506,11 @@ async function googleSearchResearch(question, plan) {
 
   } catch (error) {
     console.error('Chrome Google araştırma hatası:', error);
+
     throw new Error(
       'Chrome ile Google araştırması yapılamadı: ' + error.message
     );
+
   } finally {
     if (browser) {
       await browser.close().catch(() => {});
