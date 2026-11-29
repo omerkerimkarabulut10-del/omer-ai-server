@@ -153,10 +153,10 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
  <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • TR</button>
 <button class="ib" id="menu" type="button" title="Ayarlar">⋮</button></header>
  <div id="chat">
-  <div id="search-status" role="status" aria-live="polite">Web'de aranıyor…</div>
+  <div id="search-status" role="status" aria-live="polite">Soruyu yorumlayıp web'de araştırıyor…</div>
   <div id="wel"><div class="logo" id="wel-logo"></div>
    <h2><span>ÖMER AI Ultimate'e Hoş Geldiniz</span></h2>
-   <p>Araştırma, analiz, kodlama, görsel inceleme ve fikir geliştirme: hepsi tek bir akıllı sohbette.</p>
+   <p>Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.</p>
 </div>
   <div id="msgs"></div>
  </div>
@@ -257,7 +257,7 @@ document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const swCode = `
-      const CACHE = 'omer-ai-v4';
+      const CACHE = 'omer-ai-v5';
       self.addEventListener('install', e => { self.skipWaiting(); });
       self.addEventListener('activate', e => { e.waitUntil(clients.claim()); });
       self.addEventListener('fetch', e => {
@@ -294,7 +294,7 @@ const T=[
 [`Çevrimdışı`,`Offline`,`Offline`,`Sin conexión`,`Hors ligne`,`غير متصل`,`Не в сети`],
 [`Anahtar yok`,`No API key`,`Kein API-Schlüssel`,`Sin clave API`,`Pas de clé API`,`لا يوجد مفتاح`,`Нет API-ключа`],
 [`ÖMER AI Ultimate'e Hoş Geldiniz`,`Welcome to ÖMER AI Ultimate`,`Willkommen bei ÖMER AI Ultimate`,`Bienvenido a ÖMER AI Ultimate`,`Bienvenue sur ÖMER AI Ultimate`,`مرحبًا بك في ÖMER AI Ultimate`,`Добро пожаловать в ÖMER AI Ultimate`],
-[`Araştırma, analiz, kodlama, görsel inceleme ve fikir geliştirme: hepsi tek bir akıllı sohbette.`,`Advanced AI chat, web search, image analysis, smart memory, voice input and a coding studio at your fingertips.`,`Fortschrittlicher KI-Chat, Websuche, Bildanalyse, smartes Gedächtnis, Spracheingabe und Coding-Studio – alles in deiner Hand.`,`Chat con IA avanzado, búsqueda web, análisis de imágenes, memoria inteligente, voz y estudio de código, todo a tu alcance.`,`Chat IA avancé, recherche web, analyse d'images, mémoire intelligente, commandes vocales et studio de code, à portée de main.`,`دردشة ذكاء اصطناعي متقدمة، بحث على الويب، تحليل الصور، ذاكرة ذكية، أوامر صوتية واستوديو برمجة بين يديك.`,`Продвинутый ИИ-чат, поиск в интернете, анализ изображений, умная память, голосовой ввод и студия кода — всё под рукой.`],
+[`Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.`,`Advanced AI chat, web search, image analysis, smart memory, voice input and a coding studio at your fingertips.`,`Fortschrittlicher KI-Chat, Websuche, Bildanalyse, smartes Gedächtnis, Spracheingabe und Coding-Studio – alles in deiner Hand.`,`Chat con IA avanzado, búsqueda web, análisis de imágenes, memoria inteligente, voz y estudio de código, todo a tu alcance.`,`Chat IA avancé, recherche web, analyse d'images, mémoire intelligente, commandes vocales et studio de code, à portée de main.`,`دردشة ذكاء اصطناعي متقدمة، بحث على الويب، تحليل الصور، ذاكرة ذكية، أوامر صوتية واستوديو برمجة بين يديك.`,`Продвинутый ИИ-чат, поиск в интернете, анализ изображений, умная память, голосовой ввод и студия кода — всё под рукой.`],
 [`Yapay Zekâ Sohbet`,`AI Chat`,`KI-Chat`,`Chat con IA`,`Chat IA`,`دردشة الذكاء الاصطناعي`,`ИИ-чат`],
 [`Kodlama Stüdyosu`,`Coding Studio`,`Coding-Studio`,`Estudio de código`,`Studio de code`,`استوديو البرمجة`,`Студия кода`],
 [`Proje Oluşturucu`,`Project Builder`,`Projekt-Builder`,`Creador de proyectos`,`Créateur de projets`,`منشئ المشاريع`,`Конструктор проектов`],
@@ -401,7 +401,7 @@ function stripLatex(str){
     '\\equiv':'≡', '\\sim':'~', '\\rightarrow':'→', '\\leftarrow':'←', '\\Rightarrow':'⇒',
     '\\Leftarrow':'⇐', '\\left':'', '\\right':'', '\\Bigl':'', '\\Bigr':'', '\\bigl':'', '\\bigr':'',
     '\\qquad':' ', '\\quad':' ', '\\!':'', '\\,':' ', '\\;':' ', '\\\\':'\n'
-   };
+  };
   for(const [k,v] of Object.entries(symMap)){
     out = out.split(k).join(v);
   }
@@ -417,7 +417,7 @@ function stripLatex(str){
   return out;
 }
 
-function code(l,c){
+ function code(l,c){
   const h=/^(html|htm)$/i.test(l)||/^\s*<!doctype html/i.test(c)||/<html[\s>]/i.test(c)||/<canvas[\s>]/i.test(c);
   return `<div class="cb"><div class="ch"><span>${esc(l||'kod')}</span><span><button type="button" data-a="copy">Kopyala</button>${h?'<button type="button" data-a="dl">İndir</button><button type="button" class="run" data-a="run">▶ Çalıştır</button>':''}</span></div><pre><code>${esc(c)}</code></pre></div>`;
 }
@@ -505,10 +505,12 @@ function fit(){const e=$('#in');e.style.height='auto';e.style.height=Math.min(e.
 
 function shouldShowSearch(text){
   const t=String(text||'').trim().toLocaleLowerCase('tr-TR');
-  if(!t || t.length<4)return false;
+  if(!t)return false;
   if(/^(merhaba|selam|sa|as|hey|hi|hello|günaydın|iyi akşamlar|iyi geceler|nasılsın|naber|teşekkürler|sağ ol|sağol|eyvallah|tamam|tmm|okey|ok|güle güle|bay bay)[.!?\s]*$/i.test(t))return false;
   if(/^(hatırla|remember)[:,\s]/i.test(t))return false;
-  return /(internette|web.?de|web arama|araştır|kaynak|güncel|son dakika|en son|bugün|şu an|şimdi|haber|fiyat|kaç tl|ne zaman|fikstür|maç|skor|puan durumu|hava durumu|deprem|kim kazandı|kimdir|kaç yaşında|hangi tarihte|takvim|programı|sonuçları|istatistik)/i.test(t) || (t.split(/\s+/).length>=5 && /[?？]/.test(t));
+  if(/(maç|mac|fikstür|fikstur|karşılaşma|karsilasma|sıradaki|siradaki|bir sonraki|sonraki|yaklaşan|yaklasan|gelecek maç|oynayacak|puan durumu|şampiyonlar ligi|süper lig)/i.test(t))return true;
+  if(t.length<4)return false;
+  return /(araştır|araştir|internette|web.?de|web arama|kaynak|kanıt|karşılaştır|incele|doğrula|güncel|en son|en yeni|son dakika|bugün|yarın|dün|şu an|şimdi|haber|fiyat|kaç tl|ne zaman|skor|hava durumu|deprem|kim kazandı|kimdir|kaç yaşında|hangi tarihte|takvim|programı|sonuçları|istatistik|son sürüm|yayınlandı mı|nüfus|enflasyon|oldu mu|yaşandı mı)/i.test(t) || (/(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github)/i.test(text) && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat)/i.test(text));
 }
 
 async function sendWithText(customText){
@@ -521,7 +523,6 @@ async function sendWithText(customText){
   if(!c.msgs.length)c.title=(t||tt('Görsel analizi')).slice(0,30);
   c.msgs.push({r:'user',t:t||tt('Bu görseli detaylıca analiz et.'),img:!!img});
 
-  const cleanDirective = 'FORMAT RULE: Never use LaTeX syntax or commands (no \\[, \\], \\(, \\), $$, \\frac, \\sum, \\int, \\begin, \\end, \\zeta, \\infty, etc.) and never use raw markdown symbols like #, ##, ###, *, **, ***, or ? in text responses. Write mathematical expressions and formulas in plain readable text with normal symbols like /, ^, =, +, -, and Unicode signs like π, Σ, ∞, √.';
   const historyMsgs = c.msgs.filter(x=>!x.t.startsWith('⚠️')).slice(-20).map(x=>({role:x.r==='user'?'user':'model',text:x.t}));
 
   const p={mode:S.mode,tone:S.tone,searchEnabled:S.search!==false,lang:S.lang,memory:S.mem,messages:historyMsgs};
