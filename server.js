@@ -337,61 +337,129 @@ async function readSourcesInBrowser(sources) {
   }
 }
 
+
 async function googleSearchResearch(question, plan) {
-  if (!GEMINI_KEY) throw new Error('Google araması için Render ortam değişkenlerine GEMINI_API_KEY eklenmeli.');
+  let browser;
 
-  const date = localNowText();
-  const planText = Array.isArray(plan?.queries) && plan.queries.length
-    ? `Araştırma yönleri:\n- ${plan.queries.join('\n- ')}`
-    : '';
-  const fixtureText = plan?.kind === 'sports_fixtures'
-    ? `\nTakım: ${plan.team}. Kadro: ${plan.squad === 'academy' ? 'akademi' : 'A Takımı'}. Sezon: ${plan.season}. Tarih aralığı: ${plan.today} - ${plan.end}. Bu tarih aralığında ilk gelecek resmî maçı bul; eski sezon ve altyapı maçlarını karıştırma.`
-    : '';
-  const input = `Bugünün tarih ve saati: ${date}.\n\nKullanıcının sorusu: ${question}\n${planText}${fixtureText}\n\nGoogle Arama aracını kullanarak bu soruyu araştır. Önce resmî/ilk el kaynaklarını, sonra güvenilir bağımsız kaynakları incele. Güncel bilgi gerekiyorsa yayın tarihini ve olay tarihini ayır. Bulduğun somut bilgileri kısa, doğrulanabilir maddeler halinde yaz. Emin olmadığın bilgiyi kesinmiş gibi sunma. Kaynak bağlantılarını yanıtın içinde üretme; gerçek kaynakları API'nin citation annotations alanından alacağız.`;
+  const queries = Array.isArray(plan?.queries) && plan.queries.length
+    ? plan.queries.slice(0, 3)
+    : [question];
 
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': GEMINI_KEY
-    },
-    body: JSON.stringify({
-      model: GEMINI_SEARCH_MODEL,
-      input,
-      tools: [{ type: 'google_search' }]
-    }),
-    signal: AbortSignal.timeout(90000)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data.error?.message || data.message || `Google arama API hatası: HTTP ${response.status}`;
-    if (response.status === 401 || response.status === 403) throw new Error('Google arama anahtarı geçersiz veya bu API özelliği hesabında etkin değil.');
-    if (response.status === 429) throw new Error('Google arama kotası doldu veya istek sınırına ulaşıldı.');
-    throw new Error(message);
-  }
-
-  const texts = [];
   const sources = [];
-  for (const step of (Array.isArray(data.steps) ? data.steps : [])) {
-    if (step.type !== 'model_output' || !Array.isArray(step.content)) continue;
-    for (const block of step.content) {
-      if (block.type === 'text' && typeof block.text === 'string') texts.push(block.text);
-      for (const annotation of (Array.isArray(block.annotations) ? block.annotations : [])) {
-        if (annotation.type !== 'url_citation' || !annotation.url) continue;
+
+  try {
+    const puppeteer = require('puppeteer');
+
+    browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage'
+      ]
+    });
+
+    const page = await browser.newPage();
+
+    await page.setViewport({ width: 1365, height: 900 });
+    await page.setUserAgent(
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
+    );
+
+    for (const query of queries) {
+      const searchUrl =
+        'https://www.google.com/search?q=' +
+        encodeURIComponent(query);
+
+      await page.goto(searchUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000
+      });
+
+      await new Promise(resolve => setTimeout(resolve, 1200));
+
+      const results = await page.evaluate(() => {
+        const items = [];
+        const links = document.querySelectorAll('#search a:has(h3)');
+
+        for (const link of links) {
+          const heading = link.querySelector('h3');
+          if (!heading) continue;
+
+          const url = link.href;
+          if (!url.startsWith('https://') &&
+              !url.startsWith('http://')) continue;
+
+          const parent = link.parentElement?.parentElement;
+
+          items.push({
+            title: heading.innerText.trim(),
+            url,
+            snippet: (parent?.innerText || '').slice(0, 600)
+          });
+        }
+
+        return items;
+      });
+
+      for (const item of results) {
+        if (!item.title || !item.url) continue;
+
+        let hostname;
         try {
-          const url = new URL(annotation.url);
-          if (!['http:', 'https:'].includes(url.protocol)) continue;
-          if (!sources.some(x => x.url === url.href)) {
-            sources.push({ title: String(annotation.title || url.hostname).slice(0, 240), url: url.href });
-          }
-        } catch (_) {}
+          hostname = new URL(item.url).hostname;
+        } catch (_) {
+          continue;
+        }
+
+        if (
+          hostname.includes('google.') ||
+          hostname.includes('youtube.com')
+        ) continue;
+
+        if (!sources.some(x => x.url === item.url)) {
+          sources.push(item);
+        }
+
+        if (sources.length >= 10) break;
       }
+
+      if (sources.length >= 10) break;
+    }
+
+    if (!sources.length) {
+      throw new Error(
+        'Google arama sonuçları alınamadı. Google erişimi engellemiş veya CAPTCHA göstermiş olabilir.'
+      );
+    }
+
+    const research = [
+      `Araştırılan soru: ${question}`,
+      `Tarih: ${localNowText()}`,
+      'Google arama sonuçlarından bulunan kaynaklar:',
+      ...sources.map((s, i) =>
+        `${i + 1}. ${s.title}\nURL: ${s.url}\nÖzet: ${s.snippet}`
+      )
+    ].join('\n\n');
+
+    return {
+      research,
+      sources: sources.slice(0, 10),
+      model: 'Google Chrome / Chromium'
+    };
+
+  } catch (error) {
+    console.error('Chrome Google araştırma hatası:', error);
+    throw new Error(
+      'Chrome ile Google araştırması yapılamadı: ' + error.message
+    );
+  } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
     }
   }
-  const research = texts.join('\n').trim() || String(data.output_text || '').trim();
-  if (!research) throw new Error('Google araması yanıt döndürmedi. Biraz sonra tekrar dene.');
-  return { research, sources: sources.slice(0, 10), model: data.model || GEMINI_SEARCH_MODEL };
 }
+
 
 function shouldSearch(text) {
   return classifyRequest(text).shouldSearch;
