@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%" fill="none" role="img" aria-label="ÖMER AI logo">
+ <defs>
+  <linearGradient id="omerStroke" x1="22" y1="20" x2="178" y2="184" gradientUnits="userSpaceOnUse"><stop stop-color="#21E6D2"/><stop offset=".52" stop-color="#319BFF"/><stop offset="1" stop-color="#C05BFF"/></linearGradient>
+ </defs>
+ <rect width="200" height="200" rx="28" fill="#050817"/>
+ <g stroke="url(#omerStroke)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M18 35 42 48M182 35 158 48"/>
+  <circle cx="62" cy="54" r="20"/>
+  <circle cx="138" cy="54" r="20"/>
+  <path d="M82 54h36"/>
+  <circle cx="100" cy="137" r="48"/>
+  <path d="m70 169 30-65 30 65M82 145h36"/>
+ </g>
+</svg>
