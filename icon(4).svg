@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08f4ed"/>
+      <stop offset=".48" stop-color="#168dff"/>
+      <stop offset="1" stop-color="#d52cff"/>
+    </linearGradient>
+    <linearGradient id="glasses" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00f4e9"/>
+      <stop offset=".52" stop-color="#2e9eff"/>
+      <stop offset="1" stop-color="#e02cff"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="50%" cy="45%" r="75%">
+      <stop offset="0" stop-color="#07152b"/>
+      <stop offset=".7" stop-color="#020612"/>
+      <stop offset="1" stop-color="#010208"/>
+    </radialGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- orbital light trails behind the mark -->
+  <g fill="none" stroke="url(#neon)" stroke-linecap="round">
+    <path d="M74 354 C34 401 62 445 135 427 C220 407 366 352 437 277 C481 231 460 188 415 187" stroke-width="5" opacity=".9" filter="url(#glow)"/>
+    <path d="M42 378 C114 292 190 262 261 261 C365 260 447 225 454 185" stroke-width="2.5" opacity=".28"/>
+    <path d="M88 431 C187 479 337 462 438 394" stroke-width="3" opacity=".65" filter="url(#soft)"/>
+  </g>
+  <!-- separate glasses above the O -->
+  <g fill="none" stroke="url(#glasses)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M164 112 L117 86"/>
+    <circle cx="190" cy="124" r="37"/>
+    <path d="M227 124 C240 117 252 117 265 124" stroke-width="7"/>
+    <circle cx="302" cy="124" r="37"/>
+    <path d="M339 112 L386 86"/>
+  </g>
+  <!-- O ring -->
+  <circle cx="256" cy="302" r="112" fill="none" stroke="url(#neon)" stroke-width="17" filter="url(#glow)"/>
+  <!-- A inside the O -->
+  <path d="M184 365 L256 229 L328 365 M211 316 L301 316" fill="none" stroke="url(#neon)" stroke-width="17" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+</svg>
