@@ -10,7 +10,6 @@ const net = require('net');
 const dns = require('dns').promises;
 
 const KEY = process.env.GROQ_API_KEY || '';
-// Google araması sunucudaki Puppeteer tarayıcısı üzerinden yapılır.
 const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
@@ -251,7 +250,7 @@ function makeSearchPlan(text, intent = classifyRequest(text), now = new Date()) 
   return {
     kind: intent.kind || 'general_research', today, season,
     queries: [...new Set(queries.map(cleanSearchText))].filter(Boolean).slice(0, MAX_SEARCH_QUERIES)
-  };
+    };
 }
 function normText(value) {
   return String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -285,169 +284,129 @@ async function isSafePublicUrl(value) {
 }
 
 
-// Chromium paketinin CommonJS / ESM dışa aktarım biçimlerini güvenli şekilde çöz.
+// Render üzerinde tek Chromium süreci kullanılır; her istekte yeniden başlatılmaz.
+let sharedBrowser = null;
+let browserLaunchPromise = null;
+
 function getChromiumConfig() {
   const imported = require('@sparticuz/chromium');
   const chromium = imported?.default || imported?.Chromium || imported;
-
-  const executablePath =
-    typeof chromium?.executablePath === 'function'
-      ? chromium.executablePath.bind(chromium)
-      : typeof imported?.executablePath === 'function'
-        ? imported.executablePath.bind(imported)
-        : typeof chromium?.executablePath === 'string'
-          ? async () => chromium.executablePath
-          : typeof imported?.executablePath === 'string'
-            ? async () => imported.executablePath
-            : null;
-
-  if (!executablePath) {
-    throw new Error(
-      'Chromium paketinde executablePath bulunamadı. Paket dışa aktarımı: ' +
-      Object.keys(imported || {}).join(', ')
-    );
-  }
-
-  return {
-    args: chromium?.args || imported?.args || [],
-    defaultViewport: chromium?.defaultViewport || imported?.defaultViewport,
-    executablePath
-  };
+  const executablePath = typeof chromium?.executablePath === 'function'
+    ? chromium.executablePath.bind(chromium)
+    : typeof imported?.executablePath === 'function'
+      ? imported.executablePath.bind(imported)
+      : typeof chromium?.executablePath === 'string'
+        ? async () => chromium.executablePath
+        : null;
+  if (!executablePath) throw new Error('Chromium executablePath bulunamadı.');
+  return { args: chromium?.args || imported?.args || [], defaultViewport: chromium?.defaultViewport || imported?.defaultViewport, executablePath };
 }
 
 async function launchBrowser() {
-  const chromium = getChromiumConfig();
-  const puppeteer = require('puppeteer-core');
+  if (sharedBrowser && sharedBrowser.isConnected()) return sharedBrowser;
+  if (browserLaunchPromise) return browserLaunchPromise;
+  browserLaunchPromise = (async () => {
+    const chromium = getChromiumConfig();
+    const puppeteer = require('puppeteer-core');
+    const browser = await puppeteer.launch({
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport || { width: 1365, height: 900 },
+      executablePath: await chromium.executablePath(),
+      headless: true
+    });
+    sharedBrowser = browser;
+    browser.on('disconnected', () => { if (sharedBrowser === browser) sharedBrowser = null; });
+    return browser;
+  })().finally(() => { browserLaunchPromise = null; });
+  return browserLaunchPromise;
+}
 
-  return puppeteer.launch({
-    args: chromium.args,
-    defaultViewport: chromium.defaultViewport,
-    executablePath: await chromium.executablePath(),
-    headless: true
-  });
- }
-
-
-async function readSourcesInBrowser(sources, deadline = Date.now() + 8000) {
+async function readSourcesInBrowser(sources) {
   if (!Array.isArray(sources) || !sources.length) return [];
   let browser;
   try {
     browser = await launchBrowser();
     const selected = sources.slice(0, 4);
-    const pages = await Promise.allSettled(selected.map(async source => {
+    return (await Promise.all(selected.map(async source => {
       if (!source?.url || !(await isSafePublicUrl(source.url))) return null;
-      const remaining = deadline - Date.now();
-      if (remaining <= 250) return null;
-      const page = await browser.newPage();
+      let page;
       try {
-        await page.setViewport({ width: 1280, height: 800 });
+        page = await browser.newPage();
+        await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36');
         await page.setRequestInterception(true);
         page.on('request', async request => {
-          if (['image', 'media', 'font'].includes(request.resourceType())) {
-            return request.abort().catch(() => {});
-          }
-          if (request.isNavigationRequest() && !(await isSafePublicUrl(request.url()))) {
-            return request.abort().catch(() => {});
-          }
+          if (['image', 'media', 'font'].includes(request.resourceType())) return request.abort().catch(() => {});
+          if (request.isNavigationRequest() && !(await isSafePublicUrl(request.url()))) return request.abort().catch(() => {});
           return request.continue().catch(() => {});
         });
-        await page.goto(source.url, {
-          waitUntil: 'domcontentloaded',
-          timeout: Math.min(3500, Math.max(500, deadline - Date.now()))
-        });
+        await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 3600 });
         const content = await page.evaluate(() => {
           for (const el of document.querySelectorAll('script,style,noscript,svg,nav,footer,header,aside,[role="navigation"],[aria-hidden="true"]')) el.remove();
           return (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6500);
         });
-        return content && content.length > 100 ? {
-          title: String(source.title || '').slice(0, 180), url: source.url, text: content
-        } : null;
-      } finally {
-        await page.close().catch(() => {});
-      }
-    }));
-    return pages.filter(x => x.status === 'fulfilled' && x.value).map(x => x.value);
+        return content && content.length > 100 ? { title: String(source.title || '').slice(0, 200), url: source.url, text: content } : null;
+      } catch (error) {
+        console.warn('Kaynak sayfası okunamadı:', source.url, error.message);
+        return null;
+      } finally { if (page) await page.close().catch(() => {}); }
+    }))).filter(Boolean);
   } catch (error) {
-    console.warn('Kaynak sayfaları okunamadı:', error.message);
+    console.warn('Kaynak okuyucu hatası:', error.message);
     return [];
-  } finally {
-    if (browser) await browser.close().catch(() => {});
   }
 }
 
-async function googleSearchResearch(question, plan, deadline = Date.now() + 8000) {
-  let browser;
-  const queries = Array.isArray(plan?.queries) && plan.queries.length
-    ? plan.queries.slice(0, 2)
-    : [question];
+
+async function googleSearchResearch(question, plan) {
+  const queries = Array.isArray(plan?.queries) && plan.queries.length ? plan.queries.slice(0, 3) : [question];
+  const browser = await launchBrowser();
+  const queryResults = await Promise.all(queries.map(async query => {
+    let page;
+    try {
+      page = await browser.newPage();
+      await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36');
+      const searchUrl = 'https://www.google.com/search?hl=tr&num=10&q=' + encodeURIComponent(query);
+      await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 5200 });
+      return await page.evaluate(() => {
+        const items = [];
+        for (const link of document.querySelectorAll('#search a')) {
+          const heading = link.querySelector('h3');
+          if (!heading) continue;
+          const url = link.href;
+          if (!/^https?:\/\//i.test(url)) continue;
+          const parent = link.parentElement?.parentElement;
+          items.push({ title: heading.innerText.trim(), url, snippet: (parent?.innerText || '').slice(0, 700) });
+        }
+        return items;
+      });
+    } catch (error) {
+      console.warn('Google sorgusu başarısız:', query, error.message);
+      return [];
+    } finally { if (page) await page.close().catch(() => {}); }
+  }));
+
   const sources = [];
-
-  try {
-    browser = await launchBrowser();
-    const resultsByQuery = await Promise.allSettled(queries.map(async query => {
-      const remaining = deadline - Date.now();
-      if (remaining <= 500) return [];
-      const page = await browser.newPage();
-      try {
-        await page.setViewport({ width: 1280, height: 800 });
-        await page.setRequestInterception(true);
-        page.on('request', request => {
-          if (['image', 'media', 'font'].includes(request.resourceType())) request.abort().catch(() => {});
-          else request.continue().catch(() => {});
-        });
-        const searchUrl = 'https://www.google.com/search?q=' + encodeURIComponent(query);
-        await page.goto(searchUrl, {
-          waitUntil: 'domcontentloaded',
-          timeout: Math.min(5000, Math.max(700, deadline - Date.now()))
-        });
-        return await page.evaluate(() => {
-          const items = [];
-          for (const link of document.querySelectorAll('#search a')) {
-            const heading = link.querySelector('h3');
-            if (!heading) continue;
-            const url = link.href;
-            if (!/^https?:\/\//i.test(url)) continue;
-            items.push({ title: heading.innerText.trim(), url, snippet: (link.parentElement?.parentElement?.innerText || '').slice(0, 500) });
-          }
-          return items;
-        });
-      } finally {
-        await page.close().catch(() => {});
-      }
-    }));
-
-    for (const batch of resultsByQuery) {
-      if (batch.status !== 'fulfilled') continue;
-      for (const item of batch.value) {
-        if (!item?.title || !item?.url) continue;
-        let hostname;
-        try { hostname = new URL(item.url).hostname.toLowerCase(); } catch (_) { continue; }
-        if (hostname.includes('google.') || hostname.includes('youtube.com')) continue;
-        if (!sources.some(x => x.url === item.url)) sources.push(item);
-        if (sources.length >= 8) break;
-      }
-      if (sources.length >= 8) break;
+  for (const results of queryResults) {
+    for (const item of results) {
+      if (!item.title || !item.url) continue;
+      let hostname;
+      try { hostname = new URL(item.url).hostname.toLowerCase(); } catch (_) { continue; }
+      if (hostname.includes('google.') || hostname.includes('youtube.com') || hostname.includes('webcache.googleusercontent.com')) continue;
+      if (!sources.some(x => x.url === item.url)) sources.push(item);
+      if (sources.length >= 12) break;
     }
-
-    if (!sources.length) {
-      throw new Error('Google sonuçları alınamadı. Google erişimi engellemiş, CAPTCHA göstermiş veya süre dolmuş olabilir.');
-    }
-
-    const research = [
-      `Araştırılan soru: ${question}`,
-      `Tarih: ${localNowText()}`,
-      'Google arama sonuçlarından bulunan kaynaklar:',
-      ...sources.map((s, i) => `${i + 1}. ${s.title}\nURL: ${s.url}\nÖzet: ${s.snippet}`)
-    ].join('\n\n');
-
-    return { research, sources: sources.slice(0, 8), model: 'Google Search / Puppeteer' };
-  } catch (error) {
-    console.error('Google araştırma hatası:', error.message);
-    throw new Error('Google araştırması yapılamadı: ' + error.message);
-  } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (sources.length >= 12) break;
   }
+  if (!sources.length) throw new Error('Google sonuçları alınamadı. Google erişimi engellemiş veya CAPTCHA göstermiş olabilir.');
+  const research = [
+    `Araştırılan soru: ${question}`,
+    `Tarih: ${localNowText()}`,
+    'Google arama sonuçlarından bulunan kaynaklar:',
+    ...sources.map((s, i) => `${i + 1}. ${s.title}\nURL: ${s.url}\nÖzet: ${s.snippet}`)
+  ].join('\n\n');
+  return { research, sources: sources.slice(0, 10), model: 'Google Search + paylaşılan Chromium' };
 }
+
 
 function shouldSearch(text) {
   return classifyRequest(text).shouldSearch;
@@ -538,8 +497,7 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        googleSearchConfigured: true,
-        searchProvider: 'Google Search + Puppeteer kaynak okuyucu', searchMode: 'grounded-search-and-browser-reading', browserConfigured: true
+        searchProvider: 'Google Search + paylaşılan Chromium', searchMode: 'parallel-browser-search', browserConfigured: true
       });
     }
 
@@ -572,33 +530,28 @@ function createServer() {
         let searchErrors = [];
 
         if (searchDecision) {
-          const researchDeadline = Date.now() + 8000;
-          try {
-            const searchPromise = googleSearchResearch(interpretedText, plan, researchDeadline);
-            const result = await Promise.race([
-              searchPromise,
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Google araştırması 8 saniyelik süre sınırını aştı.')), 8000))
-            ]);
+          const researchWork = (async () => {
+            const result = await googleSearchResearch(interpretedText, plan);
             researchText = result.research;
             sources = result.sources;
-            const remaining = researchDeadline - Date.now();
-            if (remaining > 500) {
-              const readPromise = readSourcesInBrowser(sources, researchDeadline);
-              const browserPages = await Promise.race([
-                readPromise,
-                new Promise(resolve => setTimeout(() => resolve([]), remaining))
-              ]);
-              if (browserPages.length) {
-                const pageText = browserPages.map((page, index) =>
-                  `\n\nOKUNAN WEB SAYFASI ${index + 1}: ${page.title}\nURL: ${page.url}\n${page.text}`
-                ).join('');
-                researchText += `\n\nTARAYICIYLA AÇILIP OKUNAN KAYNAKLAR:${pageText}`;
-              }
+            const browserPages = await readSourcesInBrowser(sources);
+            if (browserPages.length) {
+              const pageText = browserPages.map((page, index) =>
+                `\n\nOKUNAN WEB SAYFASI ${index + 1}: ${page.title}\nURL: ${page.url}\n${page.text}`
+              ).join('');
+              researchText += `\n\nTARAYICIYLA AÇILIP OKUNAN KAYNAKLAR:${pageText}`;
             }
+          })();
+          let deadlineTimer;
+          try {
+            await Promise.race([
+              researchWork,
+              new Promise((_, reject) => { deadlineTimer = setTimeout(() => reject(new Error('Google araştırması 8 saniyelik süre sınırına ulaştı. Bulunan kısmi sonuçlar korunuyor.')), 7800); })
+            ]);
           } catch (error) {
             searchErrors = [error.message || 'Google araması başarısız.'];
-            console.error('Google Search Grounding hatası:', error);
-          }
+            console.error('Google araştırma hatası:', error);
+          } finally { clearTimeout(deadlineTimer); }
         }
 
         let searchContext = '';
@@ -723,8 +676,8 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Google araştırması: Puppeteer ile paralel Google araması');
-    console.log('Chromium kaynak tarayıcısı: Puppeteer');
+    console.log('Google araması: paylaşılan Chromium + Puppeteer');
+    launchBrowser().then(() => console.log('Araştırma tarayıcısı hazır.')).catch(error => console.warn('Tarayıcı ön hazırlığı başarısız:', error.message));
   });
 }
 
