@@ -301,10 +301,16 @@ function trAll(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW
 function applyLang(){const a=S.lang==='auto'?(navigator.language||'en').slice(0,2).toLowerCase():S.lang;LG=a==='tr'||D[a]?a:'en';document.documentElement.lang=LG;document.body.classList.toggle('rtl',LG==='ar');trAll()}
 
 function newChat(forceNew=false){
-  let c=cur();
-  if(c && !c.msgs.length) return c;
-  if(!forceNew && c && c.msgs.length) return c;
-  c={id:Date.now()+Math.floor(Math.random()*1000),title:'Yeni Sohbet',mode:S.mode,msgs:[]};
+  const current=cur();
+  if(!forceNew && current) return current;
+
+  const c={
+    id:Date.now()+Math.floor(Math.random()*1000),
+    title:'Yeni Sohbet',
+    mode:S.mode,
+    msgs:[]
+  };
+
   S.chats.unshift(c);
   S.cur=c.id;
   save();
@@ -486,8 +492,7 @@ function send(){return sendWithText();}
 function setMode(){S.mode='chat';save();render();closeSb();$('#in').focus()}
 
 document.addEventListener('click',e=>{
- const h=e.target.closest('[data-h]');if(h){if(Date.now()<suppressHistoryClickUntil)return;S.cur=+h.dataset.h;const found=cur();if(found)S.mode=found.mode||'chat';save();render();closeSb();return}
- const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
+const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
  if(a==='copy'){navigator.clipboard.writeText(cd);b.textContent=tt('✓ Kopyalandı')}
  if(a==='run'){$('#fr').srcdoc=cd;$('#pv').style.display='flex'}
  if(a==='dl'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([cd],{type:'text/html'}));l.download='proje.html';l.click()}});
@@ -527,7 +532,22 @@ function swEnd(e){if(!sw||(e&&e.pointerId!==sw.pointerId))return;const {h,dx}=sw
 addEventListener('pointerup',swEnd);addEventListener('pointercancel',swEnd);
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),d=document.createElement('span');
  d.className='rp';d.style.cssText=`width:${s}px;height:${s}px;left:${e.clientX-r.left-s/2}px;top:${e.clientY-r.top-s/2}px`;b.appendChild(d);setTimeout(()=>d.remove(),600)});
+$('#hist').addEventListener('click',e=>{
+  const h=e.target.closest('[data-h]');
+  if(!h || Date.now()<suppressHistoryClickUntil) return;
 
+  const id=Number(h.dataset.h);
+  if(!S.chats.some(chat=>chat.id===id)) return;
+
+  S.cur=id;
+  const selected=cur();
+  if(selected) S.mode=selected.mode||'chat';
+
+  save();
+  render();
+  closeSb();
+});
+ 
 function startFreshChat(e){
   if(e) e.stopPropagation();
   newChat(true);
