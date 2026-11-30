@@ -303,7 +303,14 @@ function getChromiumConfig() {
 }
 
 async function launchBrowser() {
-  if (sharedBrowser && sharedBrowser.isConnected()) return sharedBrowser;
+  if (sharedBrowser) {
+  try {
+    await sharedBrowser.version();
+    return sharedBrowser;
+  } catch (_) {
+    sharedBrowser = null;
+  }
+  }
   if (browserLaunchPromise) return browserLaunchPromise;
   browserLaunchPromise = (async () => {
     const chromium = getChromiumConfig();
