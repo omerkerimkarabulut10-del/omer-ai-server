@@ -172,36 +172,30 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 <script>
 const OMER_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
   <defs>
-    <linearGradient id="neon-grad" x1="15%" y1="15%" x2="85%" y2="85%">
-      <stop offset="0%" stop-color="#00f2fe"/>
-      <stop offset="52%" stop-color="#38bdf8"/>
-      <stop offset="68%" stop-color="#fb923c"/>
-      <stop offset="100%" stop-color="#ff512f"/>
+    <linearGradient id="omer-main" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38e8dc"/>
+      <stop offset="48%" stop-color="#38a8ff"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
     </linearGradient>
-    <linearGradient id="orange-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fbbf24"/>
-      <stop offset="100%" stop-color="#f97316"/>
+    <linearGradient id="omer-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#c4b5fd"/>
     </linearGradient>
-    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="3.2" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+    <filter id="omer-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <g filter="url(#neon-glow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="84" cy="36" r="7.5" stroke="#00f2fe" stroke-width="4.5"/>
-    <circle cx="116" cy="36" r="7.5" stroke="#fb923c" stroke-width="4.5"/>
-    <line x1="92" y1="36" x2="108" y2="36" stroke="url(#neon-grad)" stroke-width="4"/>
-    <circle cx="129" cy="24" r="2.2" fill="#fbbf24" stroke="none"/>
-    <line x1="122" y1="31" x2="127" y2="26" stroke="#fbbf24" stroke-width="2.5"/>
-    <path d="M 129 63 A 52 52 0 1 0 144 82" stroke="url(#neon-grad)" stroke-width="6.5"/>
-    <path d="M 119 73 A 37 37 0 1 0 132 92" stroke="url(#neon-grad)" stroke-width="4.5" opacity="0.9"/>
-    <path d="M 52 152 L 84 102 L 103 119 L 154 46 L 114 134 L 96 117 L 64 156 Z" fill="#071326" stroke="url(#neon-grad)" stroke-width="4.5"/>
-    <path d="M 103 119 L 154 46 L 114 134" stroke="url(#orange-accent)" stroke-width="4.5"/>
-    <circle cx="143" cy="68" r="3" fill="#fbbf24" stroke="none"/>
-    <line x1="133" y1="78" x2="141" y2="70" stroke="#fbbf24" stroke-width="2.5"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#omer-glow)">
+    <!-- Özel gözlük: iki yuvarlak cam, köprü ve dış saplar -->
+    <path d="M18 34 L43 48 M157 48 L181 20" stroke="url(#omer-accent)" stroke-width="6"/>
+    <circle cx="70" cy="55" r="22" stroke="#62e9e0" stroke-width="7"/>
+    <circle cx="130" cy="55" r="22" stroke="#8b9cff" stroke-width="7"/>
+    <path d="M92 55 Q100 51 108 55" stroke="url(#omer-main)" stroke-width="7"/>
+    <!-- Büyük Ö harfi -->
+    <circle cx="100" cy="126" r="57" stroke="url(#omer-main)" stroke-width="8"/>
+    <!-- A harfi, Ö'nün içinde -->
+    <path d="M62 163 L100 82 L138 163 M79 130 L121 130" stroke="url(#omer-accent)" stroke-width="8"/>
   </g>
 </svg>`;
 
@@ -255,7 +249,7 @@ document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
   };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const swCode = `
       const CACHE = 'omer-ai-v5';
       self.addEventListener('install', e => { self.skipWaiting(); });
@@ -449,7 +443,7 @@ function normalizeSources(d){
     if(!item) return false;
     try {
       const parsed = new URL(item.u);
-      if(!['http:','https:'].includes(parsed.protocol) || seen.has(parsed.href)) return false;
+     if(!['http:','https:'].includes(parsed.protocol) || seen.has(parsed.href)) return false;
       seen.add(parsed.href);
       return true;
     } catch(e) { return false; }
