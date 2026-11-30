@@ -288,21 +288,56 @@ async function isSafePublicUrl(value) {
 }
 
 
+// Chromium paketinin CommonJS / ESM dışa aktarım biçimlerini güvenli şekilde çöz.
+function getChromiumConfig() {
+  const imported = require('@sparticuz/chromium');
+  const chromium = imported?.default || imported?.Chromium || imported;
+
+  const executablePath =
+    typeof chromium?.executablePath === 'function'
+      ? chromium.executablePath.bind(chromium)
+      : typeof imported?.executablePath === 'function'
+        ? imported.executablePath.bind(imported)
+        : typeof chromium?.executablePath === 'string'
+          ? async () => chromium.executablePath
+          : typeof imported?.executablePath === 'string'
+            ? async () => imported.executablePath
+            : null;
+
+  if (!executablePath) {
+    throw new Error(
+      'Chromium paketinde executablePath bulunamadı. Paket dışa aktarımı: ' +
+      Object.keys(imported || {}).join(', ')
+    );
+  }
+
+  return {
+    args: chromium?.args || imported?.args || [],
+    defaultViewport: chromium?.defaultViewport || imported?.defaultViewport,
+    executablePath
+  };
+}
+
+async function launchBrowser() {
+  const chromium = getChromiumConfig();
+  const puppeteer = require('puppeteer-core');
+
+  return puppeteer.launch({
+    args: chromium.args,
+    defaultViewport: chromium.defaultViewport,
+    executablePath: await chromium.executablePath(),
+    headless: true
+  });
+ }
+
+
 async function readSourcesInBrowser(sources) {
   if (!Array.isArray(sources) || !sources.length) return [];
 
   let browser;
 
   try {
-    const chromium = require('@sparticuz/chromium');
-    const puppeteer = require('puppeteer-core');
-
-    browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport,
-      executablePath: await chromium.executablePath(),
-      headless: true
-    });
+    browser = await launchBrowser();
 
     const pages = [];
 
@@ -400,15 +435,7 @@ async function googleSearchResearch(question, plan) {
   const sources = [];
 
   try {
-    const chromium = require('@sparticuz/chromium');
-    const puppeteer = require('puppeteer-core');
-
-    browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport,
-      executablePath: await chromium.executablePath(),
-      headless: true
-    });
+    browser = await launchBrowser();
 
     const page = await browser.newPage();
 
@@ -789,4 +816,4 @@ if (require.main === module) {
 module.exports = {
   classifyRequest, classifyTask, chooseModel, isContextualFollowUp, getHorizonDays, makeSearchPlan, makeSearchQueries,
   shouldSearch, seasonFor, localDateParts, createServer
-};
+};  
