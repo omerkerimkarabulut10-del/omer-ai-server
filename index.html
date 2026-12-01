@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ÖMER AI">
-<link rel="manifest" href="/manifest.json?v=2">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2">
-<link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png?v=2">
+<link id="pwa-manifest" rel="manifest">
+<link id="pwa-icon" rel="icon" type="image/png">
+<link id="pwa-apple-icon" rel="apple-touch-icon">
 <style>
 *{box-sizing:border-box;margin:0}
 :root{--bg:#05050f;--sb:#080716;--card:#0c1124;--bd:#26214d;--tx:#e8e6f5;--mu:#8f8ca8;--p:#a855f7;--g:linear-gradient(90deg,#9333ea,#5b4fe8)}
@@ -31,7 +31,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .nv span.i{width:22px;text-align:center;color:#8b7cf6;pointer-events:none}
 .nv em{margin-left:auto;font-style:normal;font-size:11px;background:#0f3a33;color:#5eead4;padding:2px 8px;border-radius:7px;pointer-events:none}
 #hist{flex:1 1 auto;min-height:120px;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-.hi{flex-shrink:0;cursor:pointer;touch-action:pan-y;user-select:none;padding:10px 12px;border-radius:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
+.hi{flex-shrink:0;touch-action:pan-y;user-select:none;padding:10px 12px;border-radius:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
 .hi.on{background:#241047;border-color:#5b3fc4}
 .ft{display:flex;justify-content:space-between;font-size:14px;color:var(--mu);border-top:1px solid var(--bd);padding-top:12px;flex-shrink:0}
 .ft button{border:1px solid var(--bd);border-radius:10px;padding:5px 10px;color:var(--tx)}
@@ -40,7 +40,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--bd)}
 header h1{font-size:22px}
 .sp{flex:1}
-.chip{border:1px solid var(--bd);background:#0d0b2a;border-radius:16px;padding:6px 14px;font-size:14px}.install-chip{border:1px solid #267f85;background:#0b3038;color:#9df6ef;border-radius:16px;padding:6px 12px;font-size:13px;font-weight:700}
+.chip{border:1px solid var(--bd);background:#0d0b2a;border-radius:16px;padding:6px 14px;font-size:14px}
 .ib{width:38px;height:38px;border-radius:10px;font-size:19px}
 #chat{flex:1;overflow:auto;padding:16px;position:relative}
 #search-status{display:none;position:sticky;top:4px;margin:0 auto 10px;width:max-content;max-width:90%;padding:5px 12px;border:1px solid #51428b;border-radius:999px;background:#17132dcc;color:#c4b5fd;font-size:12px;opacity:.68;backdrop-filter:blur(8px);z-index:5;animation:searchPulse 1.5s ease-in-out infinite}
@@ -170,43 +170,103 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 <div id="dg"><div><h3 id="dgt"></h3><div class="bd" id="dgb"></div><div class="bt" id="dgs"></div></div></div>
 <div id="pv"><button id="cl" type="button">✕ Kapat</button><iframe id="fr" sandbox="allow-scripts allow-pointer-lock allow-forms"></iframe></div>
 <script>
-const OMER_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%" fill="none" role="img" aria-label="ÖMER AI logo">
- <defs>
-  <linearGradient id="omerNeon" x1="110" y1="80" x2="410" y2="420" gradientUnits="userSpaceOnUse"><stop stop-color="#12F3E8"/><stop offset=".48" stop-color="#248DFF"/><stop offset="1" stop-color="#D42BFF"/></linearGradient>
-  <linearGradient id="omerGlasses" x1="135" y1="90" x2="380" y2="165" gradientUnits="userSpaceOnUse"><stop stop-color="#12F3E8"/><stop offset=".52" stop-color="#258CFF"/><stop offset="1" stop-color="#D42BFF"/></linearGradient>
-  <filter id="omerGlow" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  <radialGradient id="omerBg" cx="50%" cy="40%" r="75%"><stop stop-color="#06132A"/><stop offset="1" stop-color="#010207"/></radialGradient>
- </defs>
- <rect width="512" height="512" fill="url(#omerBg)"/>
- <g filter="url(#omerGlow)" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Orbit trails around the emblem -->
-  <path d="M78 330 C118 257 205 221 285 235 C360 248 418 213 454 165 C478 132 466 112 438 120 C402 130 374 156 348 178" stroke="url(#omerNeon)" stroke-width="5" opacity=".48"/>
-  <path d="M64 360 C37 406 73 438 137 424 C207 409 260 375 321 365 C385 354 438 311 466 263" stroke="url(#omerNeon)" stroke-width="8" opacity=".9"/>
-  <path d="M104 411 C178 466 322 466 416 399" stroke="url(#omerNeon)" stroke-width="4" opacity=".55"/>
-  <!-- Separate glasses above the Ö ring -->
-  <g stroke="url(#omerGlasses)" stroke-width="12">
-   <path d="M146 103 184 125 M366 125 405 103"/>
-   <circle cx="218" cy="139" r="39"/>
-   <circle cx="330" cy="139" r="39"/>
-   <path d="M257 139 Q274 130 291 139"/>
+const OMER_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
+  <defs>
+    <linearGradient id="neon-grad" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#00f2fe"/>
+      <stop offset="52%" stop-color="#38bdf8"/>
+      <stop offset="68%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ff512f"/>
+    </linearGradient>
+    <linearGradient id="orange-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <filter id="neon-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#neon-glow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="84" cy="36" r="7.5" stroke="#00f2fe" stroke-width="4.5"/>
+    <circle cx="116" cy="36" r="7.5" stroke="#fb923c" stroke-width="4.5"/>
+    <line x1="92" y1="36" x2="108" y2="36" stroke="url(#neon-grad)" stroke-width="4"/>
+    <circle cx="129" cy="24" r="2.2" fill="#fbbf24" stroke="none"/>
+    <line x1="122" y1="31" x2="127" y2="26" stroke="#fbbf24" stroke-width="2.5"/>
+    <path d="M 129 63 A 52 52 0 1 0 144 82" stroke="url(#neon-grad)" stroke-width="6.5"/>
+    <path d="M 119 73 A 37 37 0 1 0 132 92" stroke="url(#neon-grad)" stroke-width="4.5" opacity="0.9"/>
+    <path d="M 52 152 L 84 102 L 103 119 L 154 46 L 114 134 L 96 117 L 64 156 Z" fill="#071326" stroke="url(#neon-grad)" stroke-width="4.5"/>
+    <path d="M 103 119 L 154 46 L 114 134" stroke="url(#orange-accent)" stroke-width="4.5"/>
+    <circle cx="143" cy="68" r="3" fill="#fbbf24" stroke="none"/>
+    <line x1="133" y1="78" x2="141" y2="70" stroke="#fbbf24" stroke-width="2.5"/>
   </g>
-  <!-- Ö ring, clearly separated from the glasses -->
-  <circle cx="274" cy="290" r="111" stroke="url(#omerNeon)" stroke-width="17"/>
-  <!-- A inside the Ö -->
-  <path d="M207 354 274 218 341 354 M231 307 H317" stroke="url(#omerNeon)" stroke-width="16"/>
- </g>
 </svg>`;
 
 document.getElementById('sb-logo').innerHTML = OMER_LOGO_SVG;
 document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
 
 (function initPWA() {
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
-        .then(reg => reg.update().catch(() => {}))
-        .catch(err => console.warn('PWA service worker:', err));
-    }, { once: true });
+  const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <defs>
+    <radialGradient id="bg" cx="35%" cy="30%" r="75%">
+        <stop offset="0%" stop-color="#112240"/>
+        <stop offset="100%" stop-color="#05050f"/>
+      </radialGradient>
+    </defs>
+    <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+    <g transform="translate(56,56) scale(2)">
+      ${OMER_LOGO_SVG.replace(/<svg[^>]*>|<\/svg>/g, '')}
+    </g>
+  </svg>`;
+
+  const img = new Image();
+  img.onload = () => {
+    const makeIcon = (size) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      c.getContext('2d').drawImage(img, 0, 0, size, size);
+      return c.toDataURL('image/png');
+    };
+    const icon192 = makeIcon(192);
+    const icon512 = makeIcon(512);
+    document.getElementById('pwa-icon').href = icon192;
+    document.getElementById('pwa-apple-icon').href = icon192;
+
+    const manifest = {
+      name: 'ÖMER AI Ultimate',
+      short_name: 'ÖMER AI',
+      description: 'Ultimate Yapay Zekâ & Stüdyo',
+      start_url: './',
+      scope: './',
+      display: 'standalone',
+      orientation: 'any',
+      background_color: '#05050f',
+      theme_color: '#05050f',
+      icons: [
+               { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const swCode = `
+      const CACHE = 'omer-ai-v5';
+      self.addEventListener('install', e => { self.skipWaiting(); });
+      self.addEventListener('activate', e => { e.waitUntil(clients.claim()); });
+      self.addEventListener('fetch', e => {
+      if (e.request.method !== 'GET') return;
+        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+      });
+    `;
+    const swUrl = URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }));
+    navigator.serviceWorker.register(swUrl).catch(() => {});
   }
 })();
 
@@ -219,7 +279,24 @@ const STUDIO_META={};
 let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,fs:16,lang:'auto'},img=null,busy=false,rec=null;
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
 if(!MODES[S.mode])S.mode='chat';
+if(!Array.isArray(S.mem))S.mem=[];
+S.mem=S.mem.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean).slice(-40);
 const save=()=>{try{S.chats=S.chats.slice(0,100);localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+function addMemoryNote(value){
+  const note=String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
+  if(!note)return false;
+  const key=note.toLocaleLowerCase('tr-TR');
+  const existing=S.mem.findIndex(x=>String(x).toLocaleLowerCase('tr-TR')===key);
+  if(existing>=0)S.mem.splice(existing,1);
+  S.mem.push(note);
+  S.mem=S.mem.slice(-40);
+  save();
+  return true;
+}
+function parseMemoryCommand(value){
+  const m=String(value||'').trim().match(/^(?:hatırla|hatirla|remember|aklında tut|aklinda tut|bunu hatırla|bunu hatirla)\s*[:,：-]?\s*(.+)$/i);
+  return m?m[1].trim():'';
+}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cur=()=>S.chats.find(c=>c.id===S.cur)||null;
 let LG='tr';
@@ -301,16 +378,10 @@ function trAll(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW
 function applyLang(){const a=S.lang==='auto'?(navigator.language||'en').slice(0,2).toLowerCase():S.lang;LG=a==='tr'||D[a]?a:'en';document.documentElement.lang=LG;document.body.classList.toggle('rtl',LG==='ar');trAll()}
 
 function newChat(forceNew=false){
-  const current=cur();
-  if(!forceNew && current) return current;
-
-  const c={
-    id:Date.now()+Math.floor(Math.random()*1000),
-    title:'Yeni Sohbet',
-    mode:S.mode,
-    msgs:[]
-  };
-
+  let c=cur();
+  if(c && !c.msgs.length) return c;
+  if(!forceNew && c && c.msgs.length) return c;
+  c={id:Date.now()+Math.floor(Math.random()*1000),title:'Yeni Sohbet',mode:S.mode,msgs:[]};
   S.chats.unshift(c);
   S.cur=c.id;
   save();
@@ -464,14 +535,17 @@ async function sendWithText(customText){
   if((!t&&!img)||busy)return;
   let c=cur();
   if(!c) c=newChat(true);
-  if(/^(hatırla|remember)[:,\s]/i.test(t))S.mem=[...S.mem,t.replace(/^(hatırla|remember)[:,\s]*/i,'')].slice(-30);
+  const memoryNote=parseMemoryCommand(t);
+  if(memoryNote)addMemoryNote(memoryNote);
   S.mode='chat';c.mode='chat';
   if(!c.msgs.length)c.title=(t||tt('Görsel analizi')).slice(0,30);
   c.msgs.push({r:'user',t:t||tt('Bu görseli detaylıca analiz et.'),img:!!img});
 
   const historyMsgs = c.msgs.filter(x=>!x.t.startsWith('⚠️')).slice(-20).map(x=>({role:x.r==='user'?'user':'model',text:x.t}));
 
-  const p={mode:S.mode,tone:S.tone,searchEnabled:S.search!==false,lang:S.lang,memory:S.mem,messages:historyMsgs};
+  // Hafıza notunu API çağrısından önce kalıcılaştır ve her istekte normalize edilmiş hâlini gönder.
+  save();
+  const p={mode:S.mode,tone:S.tone,searchEnabled:S.search!==false,lang:S.lang,memory:S.mem.slice(-40),messages:historyMsgs};
 
   const hadImage=!!img;
   if(img)p.image=img;img=null;$('#prev').innerHTML='';
@@ -492,7 +566,8 @@ function send(){return sendWithText();}
 function setMode(){S.mode='chat';save();render();closeSb();$('#in').focus()}
 
 document.addEventListener('click',e=>{
-const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
+ const h=e.target.closest('[data-h]');if(h){if(swd)return;S.cur=+h.dataset.h;const found=cur();if(found)S.mode=found.mode||'chat';save();render();closeSb();return}
+ const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
  if(a==='copy'){navigator.clipboard.writeText(cd);b.textContent=tt('✓ Kopyalandı')}
  if(a==='run'){$('#fr').srcdoc=cd;$('#pv').style.display='flex'}
  if(a==='dl'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([cd],{type:'text/html'}));l.download='proje.html';l.click()}});
@@ -521,33 +596,18 @@ $('#bk').onclick=closeSb;
 $('#sb').addEventListener('click',e=>{e.stopPropagation()});
 
 function delChat(id){S.chats=S.chats.filter(c=>c.id!==id);if(S.cur===id){S.cur=S.chats[0]?S.chats[0].id:null;if(S.cur)S.mode=cur().mode||'chat'}if(!cur())newChat(true);save();render()}
-let sw=null,swd=false,suppressHistoryClickUntil=0;
+let sw=null,swd=false;
 $('#hist').addEventListener('pointerdown',e=>{const h=e.target.closest('.hi');if(h&&e.pointerType!=='mouse'){sw={h,x:e.clientX,y:e.clientY,dx:0,pointerId:e.pointerId};swd=false}});
 addEventListener('pointermove',e=>{if(!sw||e.pointerId!==sw.pointerId)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
  if(!swd&&Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy))swd=true;
  if(swd){sw.dx=Math.min(0,dx);const s=sw.h.style;s.transition='none';s.transform=`translateX(${sw.dx}px)`;s.background=`rgba(239,68,68,${Math.min(.55,-sw.dx/200)})`}});
-function swEnd(e){if(!sw||(e&&e.pointerId!==sw.pointerId))return;const {h,dx}=sw;sw=null;if(swd){suppressHistoryClickUntil=Date.now()+350;h.style.transition='transform .25s,opacity .25s,background .25s';
+function swEnd(e){if(!sw||(e&&e.pointerId!==sw.pointerId))return;const {h,dx}=sw;sw=null;if(swd){h.style.transition='transform .25s,opacity .25s,background .25s';
  if(dx<-90){h.style.transform='translateX(-110%)';h.style.opacity=0;setTimeout(()=>delChat(+h.dataset.h),230)}else{h.style.transform='';h.style.background=''}}
  setTimeout(()=>swd=false,60)}
 addEventListener('pointerup',swEnd);addEventListener('pointercancel',swEnd);
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),d=document.createElement('span');
  d.className='rp';d.style.cssText=`width:${s}px;height:${s}px;left:${e.clientX-r.left-s/2}px;top:${e.clientY-r.top-s/2}px`;b.appendChild(d);setTimeout(()=>d.remove(),600)});
-$('#hist').addEventListener('click',e=>{
-  const h=e.target.closest('[data-h]');
-  if(!h || Date.now()<suppressHistoryClickUntil) return;
 
-  const id=Number(h.dataset.h);
-  if(!S.chats.some(chat=>chat.id===id)) return;
-
-  S.cur=id;
-  const selected=cur();
-  if(selected) S.mode=selected.mode||'chat';
-
-  save();
-  render();
-  closeSb();
-});
- 
 function startFreshChat(e){
   if(e) e.stopPropagation();
   newChat(true);
@@ -573,7 +633,7 @@ function settings(){const o=(a,v)=>a.map(x=>`<option value="${x}"${x==v?' select
  $('#s4').onchange=e=>{S.fs={'Küçük':14,'Normal':16,'Büyük':18}[e.target.value];applyFs();save()};trAll()}
 $('#menu').onclick=settings;
 $('#tone').onclick=()=>{S.tone=TONES[(TONES.indexOf(S.tone)+1)%TONES.length];save();render()};
-$('#memb').onclick=()=>S.mem.length?dlg('Hafıza','- '+S.mem.join('\n- '),[['Kapat'],['Hafızayı sil',()=>{S.mem=[];save()},1]]):dlg('Hafıza','Hafıza boş. Kaydetmek için mesaj kutusuna şunu yaz:\nhatırla: adım Ömer',[['Tamam',null,1]]);
+$('#memb').onclick=()=>S.mem.length?dlg('Hafıza','- '+S.mem.join('\n- '),[['Kapat'],['Hafızayı sil',()=>{S.mem=[];save();render()},1]]):dlg('Hafıza','Hafıza boş. Kaydetmek için mesaj kutusuna şunu yaz:\nhatırla: adım Ömer',[['Tamam',null,1]]);
 $('#go').onclick=send;$('#in').oninput=fit;
 $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
 $('#att').onclick=()=>$('#file').click();
