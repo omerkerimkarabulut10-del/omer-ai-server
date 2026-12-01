@@ -10,6 +10,8 @@ const net = require('net');
 const dns = require('dns').promises;
 
 const KEY = process.env.GROQ_API_KEY || '';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_SEARCH_MODEL = process.env.GEMINI_SEARCH_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
@@ -55,8 +57,6 @@ ARAŞTIRMA VE DOĞRULUK:
 - Kaynakta bulunmayan tarih, sayı, fiyat, kişi, maç saati veya alıntı uydurma. Sayfanın yayın tarihini olayın gerçekleşme tarihi sanma.
 - Birkaç aramada sonuç çıkmaması, olayın gerçekleşmediğini kanıtlamaz. Yeterli kanıt yoksa "doğrulayamadım" de; "yok" diye kesin hüküm verme.
 - Kaynak numarası yalnızca WEB KAYNAKLARI bölümündeki gerçek URL'lere karşılık gelmeli. Uydurma kaynak veya bağlantı üretme.
-- Genel ve yerleşik bilgi sorularını (tarihî kişiler, matematik, temel bilim, kavramlar) bildiğin kadarıyla doğrudan cevapla; yalnızca 'kimdir/ne zaman yaşadı' ifadesi web araması gerektirmez.
-- Güncel görev, makam, fiyat, kur, fikstür, haber veya değişebilen bilgi soruluyorsa web araştırması yap. Kullanıcı açıkça araştırma isterse konu ne olursa olsun araştır.
 - Güncel bilgi soruluyorsa bugünün tarihini ve gerekiyorsa doğru zaman aralığını kontrol et. Eski sezon, eski fiyat veya eski sürümü güncelmiş gibi sunma.
 
 SPOR VE FİKSTÜR:
@@ -134,27 +134,10 @@ function isPureGreeting(text) {
 function classifyRequest(text) {
   const raw = String(text || '').trim();
   const t = raw.toLocaleLowerCase('tr-TR');
-
   if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\s]/i.test(raw)) {
     return { shouldSearch: false, kind: 'chat' };
   }
 
-  // Sabit kişi/marka/takım listesi yok. Araştırma kararı sorunun anlamına göre verilir.
-  const explicitResearch =
-    /\b(araştır|araştir|internette ara|webde ara|web'de ara|web üzerinden araştır|kaynak bul|kaynakları bul|kaynaklari bul|kaynak göster|kaynak göstererek|doğrula|dogrula|teyit et|karşılaştır|karsilastir|incele|detaylı araştır|detayli arastir)\b/i.test(t);
-
-  const timeSensitive =
-    /\b(bugün|yarın|dün|şu an|su an|şimdiki|simdiki|şimdi|güncel|guncel|en son|son dakika|son gelişme|son gelisme|yakın zamanda|bu hafta|gelecek hafta|önümüzdeki|onumuzdeki|bu ay|gelecek ay|202[5-9]|203\d)\b/i.test(t);
-
-  const changingFact =
-    /\b(fiyat|kaç tl|kaç lira|ne kadar|kur|döviz|borsa|hisse|faiz|hava durumu|sıcaklık|sicaklik|deprem|trafik|açık mı|acik mi|kapalı mı|kapali mi|çalışma saatleri|calisma saatleri|stokta mı|stokta mi|indirim|kampanya|sonuçları|sonuclari|skor|puan durumu|fikstür|fikstur|maç|mac|karşılaşma|karsilasma|takvim|programı|programi|seçim sonucu|secim sonucu|nüfus|nufus|istatistik|sürüm|surum|versiyon|yayınlandı mı|yayinlandi mi|çıktı mı|cikti mi|mevcut mu|hala var mı|hala var mi)\b/i.test(t);
-
-  // İsim listesi yerine, değişebilen görev/pozisyon sorularını genel olarak yakala.
-  const currentRoleQuestion =
-    /\b(kim|hangi kişi|hangi kisi)\b.{0,90}\b(başkanı|baskani|bakanı|bakani|müdürü|muduru|yöneticisi|yoneticisi|ceo|kurucusu|sahibi|teknik direktörü|teknik direktoru|rektörü|rektoru|valisi|belediye başkanı|belediye baskani)\b/i.test(t) ||
-    /\b(başkanı|baskani|bakanı|bakani|müdürü|muduru|yöneticisi|yoneticisi|ceo|kurucusu|sahibi|teknik direktörü|teknik direktoru|rektörü|rektoru|valisi|belediye başkanı|belediye baskani)\b.{0,70}\b(kim|kimdir)\b/i.test(t);
-
-  // Fikstür sorguları takım adı ne olursa olsun özel tarih aralığı planına girer.
   if (SPORTS_RE.test(t) && FIXTURE_RE.test(t)) {
     const explicitAcademy = /\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\b/i.test(t);
     const explicitFirstTeam = /(a takımı|a takım|senior|as takım|as kadro)/i.test(t);
@@ -168,11 +151,17 @@ function classifyRequest(text) {
     };
   }
 
-  const sportsNews =
-    SPORTS_RE.test(t) && (timeSensitive || explicitResearch ||
-      /\b(son maç|son mac|son transfer|transfer haber|kadrosu|puan durumu|lig tablosu|nasıl oynadı|nasil oynadi)\b/i.test(t));
+  if (SPORTS_RE.test(t) && (FRESH_RE.test(t) || EXPLICIT_RESEARCH_RE.test(t) || /kim kazandı|son maç|son transfer|transfer haber/i.test(t))) {
+    return { shouldSearch: true, kind: 'sports_general' };
+  }
 
-  const shouldSearch = explicitResearch || timeSensitive || changingFact || currentRoleQuestion || sportsNews;
+  const namedClub = findClub(t);
+  if (namedClub && /(teknik direktör|son maç|nasıl oynadı|nasıl oynuyor|transfer|kadro|puan|lig|maç|oyuncu|gol|şampiyon|fikstür)/i.test(t)) {
+    return { shouldSearch: true, kind: 'sports_general' };
+  }
+
+  const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox)/i.test(raw) && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat)/i.test(raw);
+  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || FACT_LOOKUP_RE.test(t) || modernTechOrEntity;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
 }
 
@@ -382,136 +371,114 @@ async function readSourcesInBrowser(sources) {
 
 
 async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS) {
-  const queries = [...new Set((Array.isArray(plan?.queries) ? plan.queries : [question])
-    .map(cleanSearchText).filter(Boolean))].slice(0, MAX_SEARCH_QUERIES);
-  if (!queries.length) throw new Error('Google araması için sorgu oluşturulamadı.');
+  if (!GEMINI_API_KEY) {
+    throw new Error('GEMINI_API_KEY Render ortam değişkenlerinde tanımlı değil.');
+  }
 
-  const cacheKey = queries.join(' || ').toLocaleLowerCase('tr-TR');
+  const cacheKey = cleanSearchText(question).toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) {
-    console.info(`[GOOGLE_TIMING] cache_hit=true queries=${queries.length}`);
+    console.info('[GOOGLE_GROUNDING] cache_hit=true');
     return { ...cached.value, cached: true };
   }
 
-  const requestStartedAt = Date.now();
-  console.info(`[GOOGLE_TIMING] request_start queries=${queries.length} timeout_ms=${timeoutMs}`);
-  const work = (async () => {
-    const browserStartedAt = Date.now();
-    const browser = await launchBrowser();
-    console.info(`[GOOGLE_TIMING] browser_ready_ms=${Date.now() - browserStartedAt}`);
-    const settled = await Promise.allSettled(queries.map(async (query, index) => {
-      const queryStartedAt = Date.now();
-      let outcome = 'failed';
-      let page;
-      try {
-        page = await browser.newPage();
-        await page.setDefaultNavigationTimeout(Math.max(1500, timeoutMs - 500));
-        await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36');
-        const searchUrl = 'https://www.google.com/search?hl=tr&num=8&q=' + encodeURIComponent(query);
-        await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: Math.max(1500, timeoutMs - 500) });
-        return await page.evaluate(() => {
-          const found = [];
-          const seen = new Set();
-          const cleanUrl = value => {
-            try {
-              const u = new URL(value, location.origin);
-              if (u.hostname === 'www.google.com' || u.hostname === 'google.com') {
-                const target = u.searchParams.get('q') || u.searchParams.get('url');
-                if (target) return new URL(target, location.origin).href;
-              }
-              return u.href;
-            } catch (_) { return ''; }
-          };
-          // Google'ın HTML düzeni ülkeye/cihaza göre değişebildiğinden
-          // yalnızca #search a seçicisine bağlı kalma.
-          for (const heading of document.querySelectorAll('h3')) {
-            const link = heading.closest('a');
-            if (!link) continue;
-            const url = cleanUrl(link.getAttribute('href') || link.href);
-            if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
-            const host = new URL(url).hostname.toLowerCase();
-            if (host.includes('google.') || host.includes('youtube.com')) continue;
-            seen.add(url);
-            let box = heading;
-            for (let i = 0; i < 5 && box.parentElement; i++) {
-              box = box.parentElement;
-              if ((box.innerText || '').length > (heading.innerText || '').length + 35) break;
-            }
-            const snippet = (box.innerText || '').replace(/\s+/g, ' ').trim();
-            found.push({
-              title: (heading.innerText || '').trim().slice(0, 180),
-              url,
-              snippet: snippet.slice(0, 650)
-            });
-          }
-          return {
-            results: found.slice(0, 10),
-            pageTitle: document.title || '',
-            blocked: /unusual traffic|sorry|robot|trafik|automated queries/i.test(document.body?.innerText || '')
-          };
-        }).then(parsed => {
-          if (parsed.blocked) {
-            outcome = 'blocked';
-            throw new Error('Google otomatik arama doğrulaması gösterdi.');
-          }
-          outcome = parsed.results?.length ? `success_${parsed.results.length}` : 'empty';
-          return parsed.results || [];
-        });
-      } finally {
-        console.info(`[GOOGLE_TIMING] query=${index + 1} elapsed_ms=${Date.now() - queryStartedAt} outcome=${outcome}`);
-        if (page) await page.close().catch(() => {});
-      }
-    }));
+  const startedAt = Date.now();
+  const model = GEMINI_SEARCH_MODEL;
+  const prompt = [
+    'Google Search kullanarak aşağıdaki kullanıcı sorusunu araştır.',
+    'Yanıtı Türkçe hazırla. Sorunun alanı ne olursa olsun konuyla ilgili güvenilir ve mümkün olduğunca birincil kaynakları ara.',
+    'Güncel bilgi gerekiyorsa en yeni bilgiyi bul; tarihleri açık yaz. Önemli iddiaları birden fazla kaynakla çapraz kontrol et.',
+    'Sadece arama sonuçlarının desteklediği bilgileri kullan; kaynaklarda olmayan ayrıntıları uydurma.',
+    'Soru güncel veya değişebilir bilgi gerektiriyorsa araştır; kalıcı temel bilgilerde gereksiz arama yapma.',
+    plan?.kind === 'sports_fixtures' ? 'Spor fikstürü bağlamı: ' + JSON.stringify({ team: plan.team, today: plan.today, end: plan.end, squad: plan.squad }) : '',
+    'Kullanıcı sorusu: ' + question
+  ].filter(Boolean).join('\n');
 
-    const sources = [];
-    const errors = [];
-    for (const result of settled) {
-      if (result.status === 'rejected') {
-        errors.push(String(result.reason?.message || 'Bir Google sorgusu başarısız oldu.'));
-        continue;
-      }
-      for (const item of result.value || []) {
-        if (!item.title || !item.url) continue;
-        let host;
-        try { host = new URL(item.url).hostname.toLowerCase(); } catch (_) { continue; }
-        if (host.includes('google.') || host.includes('youtube.com') || host.includes('webcache.googleusercontent.com')) continue;
-        if (!sources.some(x => x.url === item.url)) sources.push(item);
-        if (sources.length >= MAX_SEARCH_RESULTS) break;
-      }
-    }
-    if (!sources.length) {
-      const detail = errors.find(Boolean);
-      throw new Error(detail || 'Google sayfası açıldı ancak sonuç bağlantıları okunamadı. Google doğrulama veya sayfa düzeni engeli olabilir.');
-    }
-    const research = [
-      `Araştırılan soru: ${question}`,
-      `Araştırma zamanı: ${localNowText()}`,
-      `Paralel Google sorgusu sayısı: ${queries.length}`,
-      'Google sonuçlarından alınan başlıklar ve kısa özetler (kaynak sayfaları ayrıca açılmadı):',
-      ...sources.map((x, i) => `${i + 1}. ${x.title}\nURL: ${x.url}\nÖzet: ${x.snippet}`)
-    ].join('\n\n');
-    const value = { research, sources, model: 'Google paralel arama', errors };
-    console.info(`[GOOGLE_TIMING] search_complete_ms=${Date.now() - requestStartedAt} sources=${sources.length} errors=${errors.length}`);
-    searchCache.set(cacheKey, { at: Date.now(), value });
-    if (searchCache.size > 60) {
-      const oldest = [...searchCache.entries()].sort((a,b) => a[1].at - b[1].at).slice(0, 20);
-      for (const [key] of oldest) searchCache.delete(key);
-    }
-    return value;
-  })();
+  console.info('[GOOGLE_GROUNDING] request_start model=' + model);
+  const timeout = Math.max(5000, Number(process.env.GEMINI_SEARCH_TIMEOUT_MS || 30000));
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': GEMINI_API_KEY
+    },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 1, maxOutputTokens: 4096 }
+    }),
+    signal: AbortSignal.timeout(timeout)
+  });
 
-  let timer;
-  try {
-    return await Promise.race([
-      work,
-      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Google paralel araması zaman aşımına uğradı.')), Math.max(1000, timeoutMs)); })
-    ]);
-  } finally {
-    console.info(`[GOOGLE_TIMING] request_settled_ms=${Date.now() - requestStartedAt} timeout_ms=${timeoutMs}`);
-    clearTimeout(timer);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = data.error?.message || ('Gemini API HTTP ' + response.status);
+    console.error('[GOOGLE_GROUNDING] api_error status=' + response.status + ' message=' + message);
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Gemini API anahtarı veya Google Search Grounding yetkisi geçersiz.');
+    }
+    if (response.status === 429) {
+      throw new Error('Google Search Grounding kullanım sınırına ulaşıldı.');
+    }
+    throw new Error('Google Search Grounding hatası: ' + message);
   }
-}
 
+  const candidate = data.candidates?.[0];
+  const answerText = (candidate?.content?.parts || [])
+    .map(part => typeof part.text === 'string' ? part.text : '')
+    .filter(Boolean).join('\n').trim();
+  const metadata = candidate?.groundingMetadata || {};
+  const chunks = Array.isArray(metadata.groundingChunks) ? metadata.groundingChunks : [];
+  const supports = Array.isArray(metadata.groundingSupports) ? metadata.groundingSupports : [];
+  const sources = [];
+  const seen = new Set();
+
+  for (let index = 0; index < chunks.length; index++) {
+    const web = chunks[index]?.web;
+    const url = String(web?.uri || '').trim();
+    const title = String(web?.title || '').trim();
+    if (!/^https?:\/\//i.test(url) || !title || seen.has(url)) continue;
+    seen.add(url);
+    const related = supports
+      .filter(item => item?.groundingChunkIndices?.includes(index))
+      .map(item => String(item?.segment?.text || '').trim())
+      .filter(Boolean).join(' ');
+    sources.push({ title: title.slice(0, 200), url, snippet: related.slice(0, 700) });
+    if (sources.length >= MAX_SEARCH_RESULTS) break;
+  }
+
+  const searchQueries = Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : [];
+  if (!answerText && !sources.length) {
+    throw new Error('Google araması cevap veya kaynak döndürmedi.');
+  }
+
+  const research = [
+    'Araştırılan soru: ' + question,
+    'Araştırma zamanı: ' + localNowText(),
+    'Google Search Grounding modeli: ' + model,
+    searchQueries.length ? 'Google arama sorguları: ' + searchQueries.join(' | ') : '',
+    'Google Search Grounding yanıtı:',
+    answerText || 'Google kaynakları bulundu.',
+    sources.length ? 'Google tarafından döndürülen kaynaklar:' : 'Google kaynak bağlantısı döndürmedi.',
+    ...sources.map((source, index) => (index + 1) + '. ' + source.title + '\nURL: ' + source.url + '\nİlgili metin: ' + (source.snippet || 'Google kaynak olarak ilişkilendirdi.'))
+  ].filter(Boolean).join('\n\n');
+
+  const value = {
+    research,
+    sources,
+    model: 'Google Search Grounding (' + model + ')',
+    errors: [],
+    searchQueries,
+    grounding: true
+  };
+  console.info('[GOOGLE_GROUNDING] search_complete_ms=' + (Date.now() - startedAt) + ' sources=' + sources.length + ' queries=' + searchQueries.length);
+  searchCache.set(cacheKey, { at: Date.now(), value });
+  if (searchCache.size > 60) {
+    const oldest = [...searchCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 20);
+    for (const [key] of oldest) searchCache.delete(key);
+  }
+  return value;
+}
 function shouldSearch(text) {
   return classifyRequest(text).shouldSearch;
 }
@@ -599,7 +566,7 @@ function readBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
-}
+  }
 
 async function groq(body, timeoutMs = 120000) {
   if (!KEY) throw new Error('GROQ_API_KEY Render ortam değişkenlerinde tanımlı değil.');
@@ -631,7 +598,9 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Google Search HTML + önceden ısıtılmış Chromium', searchMode: '3-way-parallel-search + 45s cache', browserConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
+        searchProvider: GEMINI_API_KEY ? 'Google Search Grounding API' : 'not-configured',
+        searchMode: 'Gemini Google Search Grounding + 45s cache',
+        googleGroundingConfigured: !!GEMINI_API_KEY, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
     }
 
@@ -809,8 +778,7 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Google araması: önceden ısıtılmış Chromium + 3 paralel sorgu + kısa önbellek');
-    launchBrowser().then(() => console.log('Araştırma tarayıcısı hazır.')).catch(error => console.warn('Tarayıcı ön hazırlığı başarısız:', error.message));
+    console.log('Google araması:', GEMINI_API_KEY ? 'Google Search Grounding API (' + GEMINI_SEARCH_MODEL + ')' : 'GEMINI_API_KEY eksik');
   });
 }
 
