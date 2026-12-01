@@ -14,10 +14,11 @@ const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
 const PORT = Number(process.env.PORT || 3000);
-const MAX_SEARCH_QUERIES = 2;
-const MAX_SEARCH_RESULTS = 10;
-const REQUEST_BUDGET_MS = 7800;
-const SEARCH_BUDGET_MS = 2700;
+const MAX_SEARCH_QUERIES = 3;
+const MAX_SEARCH_RESULTS = 9;
+const SEARCH_BUDGET_MS = 8500;
+const SEARCH_CACHE_TTL_MS = 45_000;
+const searchCache = new Map();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
@@ -115,7 +116,7 @@ const CURRENT_INFO_RE = /(internette|web.?de|web arama|araştır|araştir|kaynak
 const SPORTS_RE = /(futbol|basketbol|voleybol|tenis|maç|mac|fikstür|fikstur|karşılaşma|karsilasma|sıradaki|siradaki|bir sonraki|yaklaşan|yaklasan|gelecek maç|oynayacak|puan durumu|şampiyonlar ligi|süper lig|avrupa ligi|konferans ligi|transfer|kadrosu|gol kralı|lig tablosu)/i;
 const FIXTURE_RE = /(fikstür|fikstur|maç takvimi|maç programı|maçları|maclari|karşılaşmaları|sıradaki|siradaki|bir sonraki|sonraki|önümüzdeki|en yakın|yaklaşan|yaklasan|gelecek maç|gelecek karşılaşma|oynayacak|maçı? ne zaman|hangi tarihte|hangi gün|rakibi kim)/i;
 const EXPLICIT_RESEARCH_RE = /(araştır|araştir|internette|web.?de|web.?den|kaynak(ları|lari)?|kanıt(la|ları)?|karşılaştır|karsilastir|incele|doğrula|dogrula|bulur musun|bulabilir misin|güncel bilgi|son gelişme|son dakika)/i;
-const FRESH_RE = /(bugün|yarın|\bdün\b|şu an|şimdi|güncel|en son|en yeni|son dakika|202[5-9]|fiyat|kaç tl|kur|döviz|hava durumu|deprem|skor|puan durumu|fikstür|maç|transfer|seçim sonuç|nüfus|enflasyon|mevcut sürüm|son sürüm|yayınlandı mı|çıktı mı|oldu mu|yaşandı mı)/i;
+const FRESH_RE = /(bugün|yarın|dün|şu an|şimdi|güncel|en son|en yeni|son dakika|202[5-9]|fiyat|kaç tl|kur|döviz|hava durumu|deprem|skor|puan durumu|fikstür|maç|transfer|seçim sonuç|nüfus|enflasyon|mevcut sürüm|son sürüm|yayınlandı mı|çıktı mı|oldu mu|yaşandı mı)/i;
 const FACT_LOOKUP_RE = /(kimdir|kim bu|kaç yaşında|hangi takımda oynuyor|nerede çalışıyor|hangi şirket|hangi tarihte|ne zaman yayınlandı|ne zaman kuruldu|kaç yılında|kaç para|fiyatı ne|özellikleri neler|ceo.?su kim|başkanı kim|kurucusu kim|yöneticisi kim)/i;
 
 function isContextualFollowUp(text) {
@@ -158,8 +159,7 @@ function classifyRequest(text) {
   }
 
   const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox)/i.test(raw) && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat)/i.test(raw);
-  const volatileLookup = /(bugünkü|güncel|şu anki|mevcut|son|en son|kaç tl|fiyatı|kur\b|döviz|kim(\s+şu\s+anki|\s+mevcut)?\s+(başkanı|ceo.?su|teknik direktörü|sahibi)|\b(teknik direktör|başkan|ceo|sahip).{0,35}\bkim\b)/i.test(t);
-  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || volatileLookup || modernTechOrEntity;
+  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || FACT_LOOKUP_RE.test(t) || modernTechOrEntity;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
 }
 
@@ -243,13 +243,13 @@ function makeSearchPlan(text, intent = classifyRequest(text), now = new Date()) 
     .replace(/\b(lütfen|bana|benim için|araştırır mısın|araştır|internetten bul|webde bul|kaynaklarıyla|kaynakları ile|kısaca|özetle)\b/gi, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 180) || raw;
   const queries = [raw];
-  if (FRESH_RE.test(raw)) queries.push(`${focus} ${year} güncel bilgi`);
+  if (FRESH_RE.test(raw) || FACT_LOOKUP_RE.test(raw)) queries.push(`${focus} ${year} güncel bilgi`);
   if (/(şirket|kurum|bakanlık|üniversite|kanun|yönetmelik|resmî|resmi|dokümantasyon|api|javascript|python|html|css|node|groq|render|github)/i.test(raw)) {
     queries.push(`${focus} resmî kaynak dokümantasyon`);
   } else {
     queries.push(`${focus} güvenilir kaynak`);
   }
-  if (EXPLICIT_RESEARCH_RE.test(raw) && queries.length < 2) queries.push(`${focus} resmî ve güvenilir kaynak`);
+  if (EXPLICIT_RESEARCH_RE.test(raw)) queries.push(`${focus} son gelişmeler ${year}`);
   return {
     kind: intent.kind || 'general_research', today, season,
     queries: [...new Set(queries.map(cleanSearchText))].filter(Boolean).slice(0, MAX_SEARCH_QUERIES)
@@ -306,13 +306,14 @@ function getChromiumConfig() {
 }
 
 async function launchBrowser() {
-  if (sharedBrowser && typeof sharedBrowser.newPage === 'function') {
+  if (sharedBrowser) {
     try {
-      if (typeof sharedBrowser.pages === 'function') await sharedBrowser.pages();
-      return sharedBrowser;
-    } catch (_) {
-      sharedBrowser = null;
-    }
+      if (typeof sharedBrowser.pages === 'function' && typeof sharedBrowser.newPage === 'function') {
+        await sharedBrowser.pages();
+        return sharedBrowser;
+      }
+    } catch (_) {}
+    sharedBrowser = null;
   }
   if (browserLaunchPromise) return browserLaunchPromise;
   browserLaunchPromise = (async () => {
@@ -367,65 +368,88 @@ async function readSourcesInBrowser(sources) {
 }
 
 
-async function googleSearchResearch(question, plan, timeBudgetMs = SEARCH_BUDGET_MS) {
-  const queries = Array.isArray(plan?.queries) && plan.queries.length
-    ? plan.queries.slice(0, MAX_SEARCH_QUERIES)
-    : [question];
-  const startedAt = Date.now();
-  const browser = await launchBrowser();
-  const queryResults = await Promise.all(queries.map(async query => {
-    let page;
-    try {
-      const remaining = Math.max(700, timeBudgetMs - (Date.now() - startedAt));
-      page = await browser.newPage();
-      await page.setDefaultNavigationTimeout(Math.min(2500, remaining));
-      await page.setDefaultTimeout(Math.min(1800, remaining));
-      await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36');
-      const searchUrl = 'https://www.google.com/search?hl=tr&num=6&q=' + encodeURIComponent(query);
-      await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: Math.min(2500, remaining) });
-      return await page.evaluate(() => {
-        const items = [];
-        for (const link of document.querySelectorAll('#search a')) {
-          const heading = link.querySelector('h3');
-          if (!heading) continue;
-          const url = link.href;
-          if (!/^https?:\/\//i.test(url)) continue;
-          const parent = link.parentElement?.parentElement;
-          items.push({ title: heading.innerText.trim(), url, snippet: (parent?.innerText || '').slice(0, 500) });
-          if (items.length >= 6) break;
-        }
-        return items;
-      });
-    } catch (error) {
-      console.warn('Google sorgusu başarısız:', error.message);
-      return [];
-    } finally {
-      if (page) await page.close().catch(() => {});
-    }
-  }));
+async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS) {
+  const queries = [...new Set((Array.isArray(plan?.queries) ? plan.queries : [question])
+    .map(cleanSearchText).filter(Boolean))].slice(0, MAX_SEARCH_QUERIES);
+  if (!queries.length) throw new Error('Google araması için sorgu oluşturulamadı.');
 
-  const sources = [];
-  const seenHosts = new Set();
-  for (const results of queryResults) {
-    for (const item of results) {
-      if (!item.title || !item.url) continue;
-      let hostname;
-      try { hostname = new URL(item.url).hostname.toLowerCase(); } catch (_) { continue; }
-      if (hostname.includes('google.') || hostname.includes('youtube.com') || hostname.includes('webcache.googleusercontent.com')) continue;
-      if (sources.some(x => x.url === item.url)) continue;
-      sources.push(item);
-      if (sources.length >= MAX_SEARCH_RESULTS) break;
-    }
-    if (sources.length >= MAX_SEARCH_RESULTS) break;
+  const cacheKey = queries.join(' || ').toLocaleLowerCase('tr-TR');
+  const cached = searchCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) {
+    return { ...cached.value, cached: true };
   }
-  if (!sources.length) throw new Error('Google bu süre içinde kullanılabilir sonuç döndürmedi.');
-  const research = [
-    `Araştırılan soru: ${question}`,
-    `Tarih: ${localNowText()}`,
-    'Google arama sonuçları (başlık, bağlantı ve kısa açıklama):',
-    ...sources.map((source, index) => `${index + 1}. ${source.title}\nURL: ${source.url}\nÖzet: ${source.snippet}`)
-  ].join('\n\n');
-  return { research, sources: sources.slice(0, 8), model: 'Google Search + paylaşılan Chromium' };
+
+  const work = (async () => {
+    const browser = await launchBrowser();
+    const settled = await Promise.allSettled(queries.map(async query => {
+      let page;
+      try {
+        page = await browser.newPage();
+        await page.setDefaultNavigationTimeout(Math.max(1500, timeoutMs - 500));
+        await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36');
+        const searchUrl = 'https://www.google.com/search?hl=tr&num=8&q=' + encodeURIComponent(query);
+        await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: Math.max(1500, timeoutMs - 500) });
+        return await page.evaluate(() => {
+          const found = [];
+          for (const link of document.querySelectorAll('#search a')) {
+            const heading = link.querySelector('h3');
+            if (!heading) continue;
+            const url = link.href;
+            if (!/^https?:\/\//i.test(url)) continue;
+            const parent = link.parentElement?.parentElement;
+            found.push({
+              title: (heading.innerText || '').trim().slice(0, 180),
+              url,
+              snippet: (parent?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 650)
+            });
+          }
+          return found;
+        });
+      } finally {
+        if (page) await page.close().catch(() => {});
+      }
+    }));
+
+    const sources = [];
+    const errors = [];
+    for (const result of settled) {
+      if (result.status === 'rejected') {
+        errors.push(String(result.reason?.message || 'Bir Google sorgusu başarısız oldu.'));
+        continue;
+      }
+      for (const item of result.value || []) {
+        if (!item.title || !item.url) continue;
+        let host;
+        try { host = new URL(item.url).hostname.toLowerCase(); } catch (_) { continue; }
+        if (host.includes('google.') || host.includes('youtube.com') || host.includes('webcache.googleusercontent.com')) continue;
+        if (!sources.some(x => x.url === item.url)) sources.push(item);
+        if (sources.length >= MAX_SEARCH_RESULTS) break;
+      }
+    }
+    if (!sources.length) throw new Error(errors[0] || 'Google kullanılabilir arama sonucu döndürmedi.');
+    const research = [
+      `Araştırılan soru: ${question}`,
+      `Araştırma zamanı: ${localNowText()}`,
+      `Paralel Google sorgusu sayısı: ${queries.length}`,
+      'Google sonuçlarından alınan başlıklar ve kısa özetler (kaynak sayfaları ayrıca açılmadı):',
+      ...sources.map((x, i) => `${i + 1}. ${x.title}\nURL: ${x.url}\nÖzet: ${x.snippet}`)
+    ].join('\n\n');
+    const value = { research, sources, model: 'Google paralel arama', errors };
+    searchCache.set(cacheKey, { at: Date.now(), value });
+    if (searchCache.size > 60) {
+      const oldest = [...searchCache.entries()].sort((a,b) => a[1].at - b[1].at).slice(0, 20);
+      for (const [key] of oldest) searchCache.delete(key);
+    }
+    return value;
+  })();
+
+  let timer;
+  try {
+    return await Promise.race([
+      work,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Google paralel araması zaman aşımına uğradı.')), Math.max(1000, timeoutMs)); })
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 function shouldSearch(text) {
@@ -449,12 +473,28 @@ function chooseModel({ hasImage, text }) {
   return task === 'vision' || task === 'reasoning' ? REASONING_MODEL : MODEL;
 }
 
+function normalizeMemory(memory) {
+  if (!Array.isArray(memory)) return [];
+  const seen = new Set();
+  const cleaned = [];
+  for (const value of memory) {
+    const note = String(value || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    const key = normText(note);
+    if (!note || seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(note);
+  }
+  return cleaned.slice(-40);
+}
+
 function sys(mode, tone, memory, lang, plan, task) {
-  const mem = Array.isArray(memory) ? memory : [];
+  const mem = normalizeMemory(memory);
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
   prompt += EXTRA[mode] || EXTRA.chat;
   if (LANGS[lang]) prompt += `\nYanıt dili: ${LANGS[lang]}.`;
-  if (mem.length) prompt += `\nHatırlanan kullanıcı notları:\n- ${mem.slice(-20).join('\n- ')}`;
+  if (mem.length) prompt += `\n\nKALICI KULLANICI HAFIZASI — ÖNCELİKLİ BAĞLAM:
+Aşağıdaki maddeler kullanıcının daha önce özellikle kaydettiği bilgilerdir. Soruyla ilgili olanları mutlaka dikkate al; cevap verirken bunları unutmuş gibi davranma. Bir bilgi doğrudan soruyu yanıtlıyorsa kullan. İlgisiz notları cevaba taşıma. Notlarla güncel web bilgisi çelişirse güncel ve doğrulanmış bilgiyi esas al; kişisel tercih ve geçmiş bilgileri ise kullanıcı düzeltmedikçe koru.
+${mem.map((item, i) => `${i + 1}. ${item}`).join('\n')}`;
   if (task === 'coding') prompt += '\nGÖREV TÜRÜ: KODLAMA. İstenen dosyaları eksiksiz ver, mevcut sistemle uyumlu kal, varsayımları belirt ve hata kontrolü yap.';
   if (task === 'reasoning') prompt += '\nGÖREV TÜRÜ: AKIL YÜRÜTME/EĞİTİM. Soruyu parçalara ayır, işlemleri kontrol et, ama kullanıcıya yalnızca gerekli açıklamayı göster.';
   if (task === 'vision') prompt += '\nGÖREV TÜRÜ: GÖRSEL ANALİZ. Görseldeki yazı, tablo, şekil ve ayrıntıları incele; okuyamadığın bölümü tahmin etme.';
@@ -487,13 +527,13 @@ function readBody(req) {
   });
 }
 
-async function groq(body, timeoutMs = 6500) {
+async function groq(body, timeoutMs = 120000) {
   if (!KEY) throw new Error('GROQ_API_KEY Render ortam değişkenlerinde tanımlı değil.');
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${KEY}` },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(Math.max(500, Math.min(7000, timeoutMs)))
+    signal: AbortSignal.timeout(Math.max(500, timeoutMs))
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -506,9 +546,6 @@ async function groq(body, timeoutMs = 6500) {
 
 function createServer() {
   return http.createServer(async (req, res) => {
-    const requestStartedAt = Date.now();
-    const deadlineAt = requestStartedAt + REQUEST_BUDGET_MS;
-    const remainingBudget = () => Math.max(0, deadlineAt - Date.now());
     const u = new URL(req.url, 'http://localhost');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -520,7 +557,7 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Google Search + paylaşılan Chromium', searchMode: 'parallel-fast-search', maxResponseMs: REQUEST_BUDGET_MS, browserConfigured: true
+        searchProvider: 'Google Search + önceden ısıtılmış Chromium', searchMode: '3-way-parallel-search + 45s cache', browserConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
     }
 
@@ -531,6 +568,7 @@ function createServer() {
           mode = 'chat', tone, searchEnabled = true, search,
           lang, memory = [], messages = [], image
         } = body;
+        const savedMemory = normalizeMemory(memory);
         const validMessages = Array.isArray(messages) ? messages : [];
         const conversation = validMessages.filter(x => x && typeof x.text === 'string').slice(-20);
         while (conversation.length && conversation[0].role !== 'user') conversation.shift();
@@ -553,20 +591,14 @@ function createServer() {
         let searchErrors = [];
 
         if (searchDecision) {
-          let searchTimer;
           try {
-            const searchSlice = Math.min(SEARCH_BUDGET_MS, Math.max(700, remainingBudget() - 4200));
-            const result = await Promise.race([
-              googleSearchResearch(interpretedText, plan, searchSlice),
-              new Promise((_, reject) => { searchTimer = setTimeout(() => reject(new Error('Google araması hızlı araştırma süresinde tamamlanamadı.')), searchSlice); })
-            ]);
+            const result = await googleSearchResearch(interpretedText, plan, SEARCH_BUDGET_MS);
             researchText = result.research;
             sources = result.sources;
+            searchErrors = Array.isArray(result.errors) ? result.errors : [];
           } catch (error) {
-            searchErrors = [error.message || 'Google araması başarısız.'];
-            console.warn('Google araştırma notu:', error.message);
-          } finally {
-            clearTimeout(searchTimer);
+            searchErrors = [error.message || 'Google hızlı araması başarısız.'];
+            console.warn('Google hızlı araştırma hatası:', error.message);
           }
         }
 
@@ -582,8 +614,8 @@ function createServer() {
           searchContext = `\n\nGOOGLE ARAMA DURUMU: ${searchErrors.join('; ') || 'Arama tamamlandı ancak kullanılabilir sonuç bulunamadı.'}\nGüncel bilgiyi tahmin etme. Kaynak olmadan kesin tarih, sayı, fiyat veya maç bilgisi verme; yalnızca doğrulayamadığını söyle.`;
         }
 
-        const systemPrompt = sys(mode, tone, memory, lang, plan, task) + searchContext +
-          '\n\nHIZ ÖNCELİĞİ: Gereksiz açıklama üretme. Kaynaklar yeterliyse doğrudan cevap ver.\n\nYANIT SON KONTROLÜ: Soruyu gerçekten cevapla. Cevabı ilk cümlede ver. Normal sorularda 1-4 cümleyi geçme. Kullanıcı bir sonraki maçı soruyorsa yalnızca en erken GELECEK maçı bul; bugüne/yarına kilitlenme. Kaynakta doğrulanmayan rakip, tarih veya saat uydurma.';
+        const systemPrompt = sys(mode, tone, savedMemory, lang, plan, task) + searchContext +
+          '\n\nYANIT SON KONTROLÜ: Soruyu gerçekten cevapla. Cevabı ilk cümlede ver. Normal sorularda 1-4 cümleyi geçme. Kullanıcı bir sonraki maçı soruyorsa yalnızca en erken GELECEK maçı bul; bugüne/yarına kilitlenme. Kaynakta doğrulanmayan rakip, tarih veya saat uydurma.';
 
         const groqMessages = [
           { role: 'system', content: systemPrompt },
@@ -606,7 +638,7 @@ function createServer() {
         ];
 
         const isCodeRequest = task === 'coding';
-        const tokenLimit = isCodeRequest ? 9000 : (hasImage ? 1800 : (searchDecision ? 900 : (task === 'reasoning' ? 1400 : 700)));
+        const tokenLimit = isCodeRequest ? 9000 : (hasImage ? 1800 : (searchDecision ? 900 : (task === 'reasoning' ? 1400 : 900)));
         const payload = {
           model: activeModel,
           messages: groqMessages,
@@ -629,31 +661,18 @@ function createServer() {
         }
 
         let response;
-        const groqBudget = Math.min(remainingBudget() - 250, searchDecision ? 4700 : 6800);
-        if (groqBudget < 500) {
-          const quickText = sources.length
-            ? '8 saniyelik cevap süresi içinde kaynakları buldum ancak güvenilir bir yanıtı tamamlayamadım. Bulunan kaynakları inceleyebilirsin.'
-            : 'Bu isteği 8 saniyelik cevap süresi içinde güvenilir biçimde tamamlayamadım. Daha kısa veya daha net sorabilirsin.';
-          return send(res, 200, { text: quickText, sources, model: activeModel, task, webSearch: { attempted: searchDecision, resultCount: sources.length, error: searchErrors[0] || 'Cevap üretimi için yeterli süre kalmadı.' } });
-        }
         try {
-          response = await groq(payload, groqBudget);
+          response = await groq(payload, 120000);
         } catch (modelError) {
-          // Süre bütçesi varken yalnızca uzman modelin API hatasında ana modele bir kez geç.
-          const fallbackBudget = Math.min(remainingBudget() - 250, 1600);
-          if (activeModel !== MODEL && !hasImage && fallbackBudget >= 700 && !/timed out|timeout|aborted/i.test(modelError.message)) {
+          // Qwen akıl yürütme isteği geçici olarak başarısızsa, görsel dışındaki görevleri ana modele devret.
+          if (activeModel !== MODEL && !hasImage) {
             console.warn('Uzman model başarısız; ana modele geçiliyor:', modelError.message);
             payload.model = MODEL;
             delete payload.reasoning_format;
             delete payload.reasoning_effort;
             delete payload.include_reasoning;
             payload.include_reasoning = false;
-            response = await groq(payload, fallbackBudget);
-          } else if (/timed out|timeout|aborted/i.test(modelError.message)) {
-            const quickText = sources.length
-              ? 'Araştırma kaynaklarını buldum ancak model 8 saniyelik süre içinde cevabı tamamlayamadı. Kaynakları aşağıda görebilirsin.'
-              : 'Yanıtı 8 saniyelik süre içinde tamamlayamadım. Bu yüzden doğrulanmamış bir cevap vermiyorum.';
-            return send(res, 200, { text: quickText, sources, model: activeModel, task, webSearch: { attempted: searchDecision, resultCount: sources.length, error: 'Cevap üretimi zaman sınırına ulaştı.' } });
+            response = await groq(payload, 120000);
           } else {
             throw modelError;
           }
@@ -678,7 +697,10 @@ function createServer() {
         });
       } catch (error) {
         console.error('ÖMER AI hata:', error);
-        send(res, 500, { error: error.message || 'Bilinmeyen sunucu hatası.' });
+        const timedOut = /timeout|aborted|süre|zaman/i.test(String(error.message || ''));
+        send(res, timedOut ? 200 : 500, timedOut
+          ? { text: 'Bu isteği şu anda tamamlayamadım. Biraz sonra tekrar deneyebilir veya soruyu daha net ifade edebilirsin.', sources: [], webSearch: { attempted: true, error: error.message } }
+          : { error: error.message || 'Bilinmeyen sunucu hatası.' });
       }
       return;
     }
@@ -705,13 +727,12 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Google araması: paralel hızlı sorgu, kısa kaynak özeti');
-    console.log('İstek bütçesi:', REQUEST_BUDGET_MS, 'ms');
+    console.log('Google araması: önceden ısıtılmış Chromium + 3 paralel sorgu + kısa önbellek');
     launchBrowser().then(() => console.log('Araştırma tarayıcısı hazır.')).catch(error => console.warn('Tarayıcı ön hazırlığı başarısız:', error.message));
   });
 }
 
 module.exports = {
   classifyRequest, classifyTask, chooseModel, isContextualFollowUp, getHorizonDays, makeSearchPlan, makeSearchQueries,
-  shouldSearch, seasonFor, localDateParts, createServer
+  shouldSearch, seasonFor, localDateParts, normalizeMemory, createServer
 };
