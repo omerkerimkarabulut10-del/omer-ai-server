@@ -32,7 +32,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .nv span.i{width:22px;text-align:center;color:#8b7cf6;pointer-events:none}
 .nv em{margin-left:auto;font-style:normal;font-size:11px;background:#0f3a33;color:#5eead4;padding:2px 8px;border-radius:7px;pointer-events:none}
 #hist{flex:1 1 auto;min-height:120px;position:relative;z-index:4;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-.hi{flex-shrink:0;touch-action:manipulation;pointer-events:auto;user-select:none;padding:10px 12px;border-radius:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
+.hi{flex-shrink:0;touch-action:pan-y;pointer-events:auto;user-select:none;padding:10px 12px;border-radius:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
 .hi.on{background:#241047;border-color:#5b3fc4}
 .ft{display:flex;justify-content:space-between;font-size:14px;color:var(--mu);border-top:1px solid var(--bd);padding-top:12px;flex-shrink:0}
 .ft button{border:1px solid var(--bd);border-radius:10px;padding:5px 10px;color:var(--tx)}
@@ -236,10 +236,10 @@ const STUDIO_META={};
 let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,fs:16,lang:'auto'},img=null,busy=false,rec=null;
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
 if(!MODES[S.mode])S.mode='chat';
-if(!Array.isArray(S.mem))S.mem=[];
+ if(!Array.isArray(S.mem))S.mem=[];
 S.mem=S.mem.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean).slice(-40);
 const save=()=>{try{S.chats=S.chats.slice(0,100);localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
- function addMemoryNote(value){
+function addMemoryNote(value){
   const note=String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
   if(!note)return false;
   const key=note.toLocaleLowerCase('tr-TR');
@@ -416,7 +416,7 @@ function normalizeSources(d){
   const seen = new Set();
   return raw.map(item=>{
     if(typeof item === 'string') return { u: item, t: item };
-   const u = item.u || item.url || item.link || item.uri || '';
+    const u = item.u || item.url || item.link || item.uri || '';
     const t = item.t || item.title || item.name || item.source || '';
     return u ? { u: String(u), t: String(t || 'Kaynak') } : null;
   }).filter(item=>{
@@ -462,7 +462,7 @@ function renderStudioBox(){}
 
 function render(){
   const c=cur(),L=c?c.msgs:[];
-  $('#in').placeholder=MODES[S.mode][3];
+ $('#in').placeholder=MODES[S.mode][3];
   $('#tn').textContent=S.tone;
   $('#wel').style.display=L.length?'none':'flex';
   $('#msgs').innerHTML=L.map(x=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\n/g,'<br>')}</div>`
@@ -533,7 +533,7 @@ function setMode(){S.mode='chat';save();render();closeSb();$('#in').focus()}
 // geçmiş satırlarının tıklama işlemi doğrudan #hist üzerinde yakalanır.
 $('#hist').addEventListener('click',e=>{
  const h=e.target.closest('.hi');
- if(!h) return;
+ if(!h || swd) return;
  const id=Number(h.dataset.h);
  if(!Number.isFinite(id)) return;
  const found=S.chats.find(c=>c.id===id);
@@ -575,8 +575,46 @@ $('#bk').onclick=closeSb;
 $('#sb').addEventListener('click',e=>{e.stopPropagation()});
 
 function delChat(id){S.chats=S.chats.filter(c=>c.id!==id);if(S.cur===id){S.cur=S.chats[0]?S.chats[0].id:null;if(S.cur)S.mode=cur().mode||'chat'}if(!cur())newChat(true);save();render()}
-// Sohbet geçmişinde dokunma/tıklama güvenilirliği için yatay kaydırarak silme
-// hareketi kaldırıldı; satıra dokunmak her zaman sohbeti açar.
+
+// Sohbeti sola kaydırarak silme: dikey hareket geçmişi kaydırmaya bırakılır.
+let sw=null,swd=false;
+$('#hist').addEventListener('pointerdown',e=>{
+ const h=e.target.closest('.hi');
+ if(h && e.pointerType!=='mouse'){
+   sw={h,x:e.clientX,y:e.clientY,dx:0,pointerId:e.pointerId};
+   swd=false;
+ }
+});
+addEventListener('pointermove',e=>{
+ if(!sw || e.pointerId!==sw.pointerId) return;
+ const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
+ if(!swd && Math.abs(dx)>12 && Math.abs(dx)>Math.abs(dy)*1.15) swd=true;
+ if(swd){
+   sw.dx=Math.min(0,dx);
+   const st=sw.h.style;
+   st.transition='none';
+   st.transform=`translateX(${sw.dx}px)`;
+   st.background=`rgba(239,68,68,${Math.min(.55,-sw.dx/200)})`;
+ }
+});
+function swEnd(e){
+ if(!sw || (e && e.pointerId!==sw.pointerId)) return;
+ const {h,dx}=sw; sw=null;
+ if(swd){
+   h.style.transition='transform .22s,opacity .22s,background .22s';
+   if(dx < -85){
+     h.style.transform='translateX(-110%)';
+     h.style.opacity='0';
+     setTimeout(()=>delChat(Number(h.dataset.h)),220);
+   } else {
+     h.style.transform='';
+     h.style.background='';
+   }
+ }
+ setTimeout(()=>{swd=false},80);
+}
+addEventListener('pointerup',swEnd);
+addEventListener('pointercancel',swEnd);
 
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),d=document.createElement('span');
  d.className='rp';d.style.cssText=`width:${s}px;height:${s}px;left:${e.clientX-r.left-s/2}px;top:${e.clientY-r.top-s/2}px`;b.appendChild(d);setTimeout(()=>d.remove(),600)});
