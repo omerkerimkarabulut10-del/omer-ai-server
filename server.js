@@ -376,12 +376,19 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
   const cacheKey = queries.join(' || ').toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) {
+    console.info(`[GOOGLE_TIMING] cache_hit=true queries=${queries.length}`);
     return { ...cached.value, cached: true };
   }
 
+  const requestStartedAt = Date.now();
+  console.info(`[GOOGLE_TIMING] request_start queries=${queries.length} timeout_ms=${timeoutMs}`);
   const work = (async () => {
+    const browserStartedAt = Date.now();
     const browser = await launchBrowser();
-    const settled = await Promise.allSettled(queries.map(async query => {
+    console.info(`[GOOGLE_TIMING] browser_ready_ms=${Date.now() - browserStartedAt}`);
+    const settled = await Promise.allSettled(queries.map(async (query, index) => {
+      const queryStartedAt = Date.now();
+      let outcome = 'failed';
       let page;
       try {
         page = await browser.newPage();
@@ -430,10 +437,15 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
             blocked: /unusual traffic|sorry|robot|trafik|automated queries/i.test(document.body?.innerText || '')
           };
         }).then(parsed => {
-          if (parsed.blocked) throw new Error('Google otomatik arama doğrulaması gösterdi.');
+          if (parsed.blocked) {
+            outcome = 'blocked';
+            throw new Error('Google otomatik arama doğrulaması gösterdi.');
+          }
+          outcome = parsed.results?.length ? `success_${parsed.results.length}` : 'empty';
           return parsed.results || [];
         });
       } finally {
+        console.info(`[GOOGLE_TIMING] query=${index + 1} elapsed_ms=${Date.now() - queryStartedAt} outcome=${outcome}`);
         if (page) await page.close().catch(() => {});
       }
     }));
@@ -466,6 +478,7 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
       ...sources.map((x, i) => `${i + 1}. ${x.title}\nURL: ${x.url}\nÖzet: ${x.snippet}`)
     ].join('\n\n');
     const value = { research, sources, model: 'Google paralel arama', errors };
+    console.info(`[GOOGLE_TIMING] search_complete_ms=${Date.now() - requestStartedAt} sources=${sources.length} errors=${errors.length}`);
     searchCache.set(cacheKey, { at: Date.now(), value });
     if (searchCache.size > 60) {
       const oldest = [...searchCache.entries()].sort((a,b) => a[1].at - b[1].at).slice(0, 20);
@@ -480,7 +493,10 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
       work,
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Google paralel araması zaman aşımına uğradı.')), Math.max(1000, timeoutMs)); })
     ]);
-  } finally { clearTimeout(timer); }
+  } finally {
+    console.info(`[GOOGLE_TIMING] request_settled_ms=${Date.now() - requestStartedAt} timeout_ms=${timeoutMs}`);
+    clearTimeout(timer);
+  }
 }
 
 function shouldSearch(text) {
