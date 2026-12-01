@@ -391,19 +391,47 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
         await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: Math.max(1500, timeoutMs - 500) });
         return await page.evaluate(() => {
           const found = [];
-          for (const link of document.querySelectorAll('#search a')) {
-            const heading = link.querySelector('h3');
-            if (!heading) continue;
-            const url = link.href;
-            if (!/^https?:\/\//i.test(url)) continue;
-            const parent = link.parentElement?.parentElement;
+          const seen = new Set();
+          const cleanUrl = value => {
+            try {
+              const u = new URL(value, location.origin);
+              if (u.hostname === 'www.google.com' || u.hostname === 'google.com') {
+                const target = u.searchParams.get('q') || u.searchParams.get('url');
+                if (target) return new URL(target, location.origin).href;
+              }
+              return u.href;
+            } catch (_) { return ''; }
+          };
+          // Google'ın HTML düzeni ülkeye/cihaza göre değişebildiğinden
+          // yalnızca #search a seçicisine bağlı kalma.
+          for (const heading of document.querySelectorAll('h3')) {
+            const link = heading.closest('a');
+            if (!link) continue;
+            const url = cleanUrl(link.getAttribute('href') || link.href);
+            if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+            const host = new URL(url).hostname.toLowerCase();
+            if (host.includes('google.') || host.includes('youtube.com')) continue;
+            seen.add(url);
+            let box = heading;
+            for (let i = 0; i < 5 && box.parentElement; i++) {
+              box = box.parentElement;
+              if ((box.innerText || '').length > (heading.innerText || '').length + 35) break;
+            }
+            const snippet = (box.innerText || '').replace(/\s+/g, ' ').trim();
             found.push({
               title: (heading.innerText || '').trim().slice(0, 180),
               url,
-              snippet: (parent?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 650)
+              snippet: snippet.slice(0, 650)
             });
           }
-          return found;
+          return {
+            results: found.slice(0, 10),
+            pageTitle: document.title || '',
+            blocked: /unusual traffic|sorry|robot|trafik|automated queries/i.test(document.body?.innerText || '')
+          };
+        }).then(parsed => {
+          if (parsed.blocked) throw new Error('Google otomatik arama doğrulaması gösterdi.');
+          return parsed.results || [];
         });
       } finally {
         if (page) await page.close().catch(() => {});
@@ -426,7 +454,10 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
         if (sources.length >= MAX_SEARCH_RESULTS) break;
       }
     }
-    if (!sources.length) throw new Error(errors[0] || 'Google kullanılabilir arama sonucu döndürmedi.');
+    if (!sources.length) {
+      const detail = errors.find(Boolean);
+      throw new Error(detail || 'Google sayfası açıldı ancak sonuç bağlantıları okunamadı. Google doğrulama veya sayfa düzeni engeli olabilir.');
+    }
     const research = [
       `Araştırılan soru: ${question}`,
       `Araştırma zamanı: ${localNowText()}`,
@@ -487,13 +518,27 @@ function normalizeMemory(memory) {
   return cleaned.slice(-40);
 }
 
+
+function findDirectMemoryAnswer(question, memory) {
+  const q = String(question || '').toLocaleLowerCase('tr-TR');
+  if (!Array.isArray(memory) || !memory.length) return null;
+  if (/(benim )?(adım|adim|ismim) (ne|ney|neydi)|beni nasil cagiriyorsun|ismimi hatirliyor musun|adimi hatirliyor musun|adımı hatırlıyor musun/.test(q)) {
+    const note = memory.find(x => /^(benim )?(adım|adim|ismim)\s*[:=-]?\s*\S+/i.test(String(x).trim()));
+    if (note) {
+      const value = String(note).trim().replace(/^(benim )?(adım|adim|ismim)\s*[:=-]?\s*/i, '').replace(/[.!?]+$/, '');
+      if (value) return `Hafızamda adının **${value}** olduğu kayıtlı.`;
+    }
+  }
+  return null;
+}
+
 function sys(mode, tone, memory, lang, plan, task) {
   const mem = normalizeMemory(memory);
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
   prompt += EXTRA[mode] || EXTRA.chat;
   if (LANGS[lang]) prompt += `\nYanıt dili: ${LANGS[lang]}.`;
   if (mem.length) prompt += `\n\nKALICI KULLANICI HAFIZASI — ÖNCELİKLİ BAĞLAM:
-Aşağıdaki maddeler kullanıcının daha önce özellikle kaydettiği bilgilerdir. Soruyla ilgili olanları mutlaka dikkate al; cevap verirken bunları unutmuş gibi davranma. Bir bilgi doğrudan soruyu yanıtlıyorsa kullan. İlgisiz notları cevaba taşıma. Notlarla güncel web bilgisi çelişirse güncel ve doğrulanmış bilgiyi esas al; kişisel tercih ve geçmiş bilgileri ise kullanıcı düzeltmedikçe koru.
+Aşağıdaki maddeler kullanıcının özellikle kaydettiği bilgilerdir. Her yeni mesajda önce ilgili notları kontrol et ve yanıtı bunlarla tutarlı ver. Kullanıcı kendi adı, yaşı, tercihleri, cihazı veya daha önce kaydettiği bir bilgiyi sorarsa ilgili notu doğrudan ve açıkça cevapla; notu görmezden gelme ve kullanıcıya tekrar sorma. Birden fazla not varsa yalnızca soruyla ilgili olanı kullan. Notlarda bilgi yoksa tahmin etme. Güncel web bilgisiyle çelişen kişisel tercih/geçmiş notlarını kendiliğinden silme; güncel olgular için doğrulanmış web bilgisini esas al.
 ${mem.map((item, i) => `${i + 1}. ${item}`).join('\n')}`;
   if (task === 'coding') prompt += '\nGÖREV TÜRÜ: KODLAMA. İstenen dosyaları eksiksiz ver, mevcut sistemle uyumlu kal, varsayımları belirt ve hata kontrolü yap.';
   if (task === 'reasoning') prompt += '\nGÖREV TÜRÜ: AKIL YÜRÜTME/EĞİTİM. Soruyu parçalara ayır, işlemleri kontrol et, ama kullanıcıya yalnızca gerekli açıklamayı göster.';
@@ -557,7 +602,7 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Google Search + önceden ısıtılmış Chromium', searchMode: '3-way-parallel-search + 45s cache', browserConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
+        searchProvider: 'Google Search HTML + önceden ısıtılmış Chromium', searchMode: '3-way-parallel-search + 45s cache', browserConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
     }
 
@@ -612,6 +657,14 @@ function createServer() {
             `${researchText}\n\nYalnızca doğrulanmış bilgileri kullan. Kaynak bağlantılarını sunucu gerçek citation verilerinden ekleyecek; kendin URL uydurma.`;
         } else if (searchDecision) {
           searchContext = `\n\nGOOGLE ARAMA DURUMU: ${searchErrors.join('; ') || 'Arama tamamlandı ancak kullanılabilir sonuç bulunamadı.'}\nGüncel bilgiyi tahmin etme. Kaynak olmadan kesin tarih, sayı, fiyat veya maç bilgisi verme; yalnızca doğrulayamadığını söyle.`;
+        }
+
+        const directMemoryAnswer = findDirectMemoryAnswer(lastUserText, savedMemory);
+        if (directMemoryAnswer && !searchDecision) {
+          return send(res, 200, {
+            text: directMemoryAnswer, sources: [], model: 'ÖMER AI Hafıza',
+            task: 'memory', webSearch: { attempted: false, resultCount: 0, error: null }
+          });
         }
 
         const systemPrompt = sys(mode, tone, savedMemory, lang, plan, task) + searchContext +
@@ -734,5 +787,5 @@ if (require.main === module) {
 
 module.exports = {
   classifyRequest, classifyTask, chooseModel, isContextualFollowUp, getHorizonDays, makeSearchPlan, makeSearchQueries,
-  shouldSearch, seasonFor, localDateParts, normalizeMemory, createServer
+  shouldSearch, seasonFor, localDateParts, normalizeMemory, findDirectMemoryAnswer, createServer
 };
