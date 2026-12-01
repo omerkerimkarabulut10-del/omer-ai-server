@@ -55,6 +55,8 @@ ARAŞTIRMA VE DOĞRULUK:
 - Kaynakta bulunmayan tarih, sayı, fiyat, kişi, maç saati veya alıntı uydurma. Sayfanın yayın tarihini olayın gerçekleşme tarihi sanma.
 - Birkaç aramada sonuç çıkmaması, olayın gerçekleşmediğini kanıtlamaz. Yeterli kanıt yoksa "doğrulayamadım" de; "yok" diye kesin hüküm verme.
 - Kaynak numarası yalnızca WEB KAYNAKLARI bölümündeki gerçek URL'lere karşılık gelmeli. Uydurma kaynak veya bağlantı üretme.
+- Genel ve yerleşik bilgi sorularını (tarihî kişiler, matematik, temel bilim, kavramlar) bildiğin kadarıyla doğrudan cevapla; yalnızca 'kimdir/ne zaman yaşadı' ifadesi web araması gerektirmez.
+- Güncel görev, makam, fiyat, kur, fikstür, haber veya değişebilen bilgi soruluyorsa web araştırması yap. Kullanıcı açıkça araştırma isterse konu ne olursa olsun araştır.
 - Güncel bilgi soruluyorsa bugünün tarihini ve gerekiyorsa doğru zaman aralığını kontrol et. Eski sezon, eski fiyat veya eski sürümü güncelmiş gibi sunma.
 
 SPOR VE FİKSTÜR:
@@ -132,10 +134,27 @@ function isPureGreeting(text) {
 function classifyRequest(text) {
   const raw = String(text || '').trim();
   const t = raw.toLocaleLowerCase('tr-TR');
+
   if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\s]/i.test(raw)) {
     return { shouldSearch: false, kind: 'chat' };
   }
 
+  // Sabit kişi/marka/takım listesi yok. Araştırma kararı sorunun anlamına göre verilir.
+  const explicitResearch =
+    /\b(araştır|araştir|internette ara|webde ara|web'de ara|web üzerinden araştır|kaynak bul|kaynakları bul|kaynaklari bul|kaynak göster|kaynak göstererek|doğrula|dogrula|teyit et|karşılaştır|karsilastir|incele|detaylı araştır|detayli arastir)\b/i.test(t);
+
+  const timeSensitive =
+    /\b(bugün|yarın|dün|şu an|su an|şimdiki|simdiki|şimdi|güncel|guncel|en son|son dakika|son gelişme|son gelisme|yakın zamanda|bu hafta|gelecek hafta|önümüzdeki|onumuzdeki|bu ay|gelecek ay|202[5-9]|203\d)\b/i.test(t);
+
+  const changingFact =
+    /\b(fiyat|kaç tl|kaç lira|ne kadar|kur|döviz|borsa|hisse|faiz|hava durumu|sıcaklık|sicaklik|deprem|trafik|açık mı|acik mi|kapalı mı|kapali mi|çalışma saatleri|calisma saatleri|stokta mı|stokta mi|indirim|kampanya|sonuçları|sonuclari|skor|puan durumu|fikstür|fikstur|maç|mac|karşılaşma|karsilasma|takvim|programı|programi|seçim sonucu|secim sonucu|nüfus|nufus|istatistik|sürüm|surum|versiyon|yayınlandı mı|yayinlandi mi|çıktı mı|cikti mi|mevcut mu|hala var mı|hala var mi)\b/i.test(t);
+
+  // İsim listesi yerine, değişebilen görev/pozisyon sorularını genel olarak yakala.
+  const currentRoleQuestion =
+    /\b(kim|hangi kişi|hangi kisi)\b.{0,90}\b(başkanı|baskani|bakanı|bakani|müdürü|muduru|yöneticisi|yoneticisi|ceo|kurucusu|sahibi|teknik direktörü|teknik direktoru|rektörü|rektoru|valisi|belediye başkanı|belediye baskani)\b/i.test(t) ||
+    /\b(başkanı|baskani|bakanı|bakani|müdürü|muduru|yöneticisi|yoneticisi|ceo|kurucusu|sahibi|teknik direktörü|teknik direktoru|rektörü|rektoru|valisi|belediye başkanı|belediye baskani)\b.{0,70}\b(kim|kimdir)\b/i.test(t);
+
+  // Fikstür sorguları takım adı ne olursa olsun özel tarih aralığı planına girer.
   if (SPORTS_RE.test(t) && FIXTURE_RE.test(t)) {
     const explicitAcademy = /\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\b/i.test(t);
     const explicitFirstTeam = /(a takımı|a takım|senior|as takım|as kadro)/i.test(t);
@@ -149,17 +168,11 @@ function classifyRequest(text) {
     };
   }
 
-  if (SPORTS_RE.test(t) && (FRESH_RE.test(t) || EXPLICIT_RESEARCH_RE.test(t) || /kim kazandı|son maç|son transfer|transfer haber/i.test(t))) {
-    return { shouldSearch: true, kind: 'sports_general' };
-  }
+  const sportsNews =
+    SPORTS_RE.test(t) && (timeSensitive || explicitResearch ||
+      /\b(son maç|son mac|son transfer|transfer haber|kadrosu|puan durumu|lig tablosu|nasıl oynadı|nasil oynadi)\b/i.test(t));
 
-  const namedClub = findClub(t);
-  if (namedClub && /(teknik direktör|son maç|nasıl oynadı|nasıl oynuyor|transfer|kadro|puan|lig|maç|oyuncu|gol|şampiyon|fikstür)/i.test(t)) {
-    return { shouldSearch: true, kind: 'sports_general' };
-  }
-
-  const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox)/i.test(raw) && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat)/i.test(raw);
-  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || FACT_LOOKUP_RE.test(t) || modernTechOrEntity;
+  const shouldSearch = explicitResearch || timeSensitive || changingFact || currentRoleQuestion || sportsNews;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
 }
 
