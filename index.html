@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ÖMER AI Ultimate</title>
 <meta name="theme-color" content="#05050f">
+<meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -209,9 +210,9 @@ document.getElementById('sb-logo').innerHTML = OMER_LOGO_SVG;
 document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
 
 (function initPWA() {
-  const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
     <defs>
-    <radialGradient id="bg" cx="35%" cy="30%" r="75%">
+      <radialGradient id="bg" cx="35%" cy="30%" r="75%">
         <stop offset="0%" stop-color="#112240"/>
         <stop offset="100%" stop-color="#05050f"/>
       </radialGradient>
@@ -257,7 +258,7 @@ document.getElementById('wel-logo').innerHTML = OMER_LOGO_SVG;
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const swCode = `
-      const CACHE = 'omer-ai-v5';
+      const CACHE = 'omer-ai-v6';
       self.addEventListener('install', e => { self.skipWaiting(); });
       self.addEventListener('activate', e => { e.waitUntil(clients.claim()); });
       self.addEventListener('fetch', e => {
@@ -408,7 +409,7 @@ function stripLatex(str){
   }
 
   const symMap = {
-    '\\zeta':'ζ', '\\eta':'η', '\\gamma':'γ', '\\Gamma':'Γ', '\\lambda':'λ', '\\Lambda':'Λ',
+   '\\zeta':'ζ', '\\eta':'η', '\\gamma':'γ', '\\Gamma':'Γ', '\\lambda':'λ', '\\Lambda':'Λ',
     '\\pi':'π', '\\Pi':'Π', '\\alpha':'α', '\\beta':'β', '\\delta':'δ', '\\Delta':'Δ',
     '\\epsilon':'ε', '\\varepsilon':'ε', '\\theta':'θ', '\\mu':'μ', '\\nu':'ν', '\\xi':'ξ',
     '\\rho':'ρ', '\\sigma':'σ', '\\Sigma':'Σ', '\\tau':'τ', '\\phi':'φ', '\\varphi':'φ',
@@ -565,8 +566,23 @@ function send(){return sendWithText();}
 
 function setMode(){S.mode='chat';save();render();closeSb();$('#in').focus()}
 
+// Sohbet geçmişi: #sb tıklama olayını document seviyesine bırakmadığı için
+// geçmiş satırlarının tıklama işlemi doğrudan #hist üzerinde yakalanır.
+$('#hist').addEventListener('click',e=>{
+ const h=e.target.closest('.hi');
+ if(!h || swd) return;
+ const id=Number(h.dataset.h);
+ if(!Number.isFinite(id)) return;
+ const found=S.chats.find(c=>c.id===id);
+ if(!found) return;
+ S.cur=id;
+ S.mode=found.mode||'chat';
+ save();
+ render();
+ closeSb();
+});
+
 document.addEventListener('click',e=>{
- const h=e.target.closest('[data-h]');if(h){if(swd)return;S.cur=+h.dataset.h;const found=cur();if(found)S.mode=found.mode||'chat';save();render();closeSb();return}
  const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
  if(a==='copy'){navigator.clipboard.writeText(cd);b.textContent=tt('✓ Kopyalandı')}
  if(a==='run'){$('#fr').srcdoc=cd;$('#pv').style.display='flex'}
