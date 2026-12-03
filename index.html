@@ -61,6 +61,7 @@ header h1{font-size:22px}
 .cd p{margin:0;font-size:14px}
 #msgs{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .m{padding:12px 16px;border-radius:18px;max-width:92%;overflow-wrap:anywhere;font-size:var(--chat-font-size,16px)!important}
+#msgs .m *{font-size:inherit!important}
 .m.u{align-self:flex-end;background:linear-gradient(90deg,#7c3aed,#5b4fe8)}
 .m.a{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}
 .m code{background:#1a1740;padding:1px 6px;border-radius:6px;font-size:.9em}
@@ -138,7 +139,7 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 .m mjx-container[display="true"]{margin:12px 0!important}
 #hist{overscroll-behavior:contain;touch-action:pan-y}
 .hi{touch-action:pan-y;user-select:none;-webkit-user-select:none}
-@media(max-width:600px){#sb{width:min(300px,88vw)}#hist{min-height:100px}.m{font-size:var(--chat-font-size,16px)!important;line-height:1.65}}
+@media(max-width:600px){#sb{width:min(300px,88vw)}#hist{min-height:100px}#msgs .m{font-size:var(--chat-font-size,16px)!important;line-height:1.65}#msgs .m *{font-size:inherit!important}}
 </style>
 <script>window.MathJax={tex:{inlineMath:[["\\(","\\)"],["$","$"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code"]}};</script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
@@ -635,7 +636,7 @@ function dlg(t,b,btns){$('#dgt').textContent=t;$('#dgb').textContent=b;$('#dgs')
  btns.forEach(([l,f,p])=>{const x=document.createElement('button');x.type='button';x.textContent=l;if(p)x.className='pr';x.onclick=()=>{$('#dg').style.display='none';f&&f()};$('#dgs').appendChild(x)});$('#dg').style.display='flex';trAll()}
 function clearAll(){dlg('Sohbet geçmişi','Tüm sohbetler silinsin mi?',[['Vazgeç',settings],['Hepsini sil',()=>{S.chats=[];S.cur=null;newChat(true);save();render()},1]])}
 function clearMem(){dlg('Hafıza','Kayıtlı tüm notlar silinsin mi?',[['Vazgeç',settings],['Sil',()=>{S.mem=[];save()},1]])}
-function applyFs(){const size=[14,16,18].includes(Number(S.fs))?Number(S.fs):16;S.fs=size;document.documentElement.style.setProperty('--chat-font-size',size+'px');const msgs=$('#msgs'),input=$('#in');if(msgs){msgs.style.setProperty('font-size',size+'px','important');msgs.querySelectorAll('.m').forEach(el=>el.style.setProperty('font-size',size+'px','important'))}if(input)input.style.setProperty('font-size',size+'px','important');const picker=$('#s4');if(picker)picker.value=String(size)}
+function applyFs(){const size=[14,16,18].includes(Number(S.fs))?Number(S.fs):16;S.fs=size;document.documentElement.style.setProperty('--chat-font-size',size+'px');document.body.dataset.chatFontSize=String(size);const msgs=$('#msgs'),input=$('#in');if(msgs){msgs.style.setProperty('--chat-font-size',size+'px');msgs.style.setProperty('font-size',size+'px','important')}if(input)input.style.setProperty('font-size',size+'px','important');const picker=$('#s4');if(picker)picker.value=String(size)}
 function settings(){const o=(a,v)=>a.map(x=>`<option value="${x}"${x==v?' selected':''}>${x}</option>`).join('');
  dlg('⚙️ Ayarlar','',[['Hafızayı sil',clearMem],['Geçmişi sil',clearAll],['Tamam',null,1]]);
  $('#dgb').innerHTML=`<label class="sr">Dil / Language<select id="s0">${LGS.map(([k,n])=>`<option value="${k}"${k==S.lang?' selected':''}>${n}</option>`).join('')}</select></label><label class="sr">Ton<select id="s1">${o(TONES,S.tone)}</select></label><label class="sr">Web araması<input type="checkbox" id="s2"${S.search?' checked':''}></label><label class="sr">Yanıtı sesli oku<input type="checkbox" id="s3"${S.tts?' checked':''}></label><label class="sr">Yazı boyutu<select id="s4"><option value="14"${Number(S.fs)===14?' selected':''}>Küçük</option><option value="16"${Number(S.fs)===16?' selected':''}>Normal</option><option value="18"${Number(S.fs)===18?' selected':''}>Büyük</option></select></label><div style="margin-top:10px;font-size:13px">${tt('Kayıtlı hafıza notu')}: ${S.mem.length}</div>`;
