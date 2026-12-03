@@ -656,11 +656,11 @@ function updateProfileButton(){const u=authSession?.user;const displayName=Strin
  function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();title.textContent=name?'Hoş Geldin '+name+'!':"Ömer AI'e Hoş Geldiniz";subtitle.textContent=name?'Bugün ne yapmak istersin, '+name+'? Ders, araştırma, kodlama ve daha fazlası burada.':'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'}
 async function getAuthConfig(){if(authConfig)return authConfig;try{const r=await fetch('/api/auth/config');authConfig=await r.json()}catch{authConfig={configured:false}}return authConfig}
 async function authRequest(path,body){const cfg=await getAuthConfig();if(!cfg?.configured)throw new Error(at('setup'));const r=await fetch(cfg.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:cfg.anonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||'Account request failed');return d}
-async function startAppleLogin(){
+async function startGoogleLogin(){
  const cfg=await getAuthConfig();
  if(!cfg?.configured){dlg(at('account'),at('setup'),[['OK',accountDialog,1]]);return}
  const redirectTo=location.origin+location.pathname;
- const url=cfg.url+'/auth/v1/authorize?provider=apple&redirect_to='+encodeURIComponent(redirectTo);
+ const url=cfg.url+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(redirectTo);
  location.assign(url);
 }
 async function handleOAuthCallback(){
@@ -668,7 +668,7 @@ async function handleOAuthCallback(){
  const oauthError=params.get('error_description')||params.get('error');
  if(oauthError){
   history.replaceState(null,'',location.pathname+location.search);
-  dlg(at('account'),'Apple ile giriş tamamlanamadı: '+oauthError,[['Tamam',accountDialog,1]]);
+  dlg(at('account'),'Google ile giriş tamamlanamadı: '+oauthError,[['Tamam',accountDialog,1]]);
   return;
  }
  const accessToken=params.get('access_token');
@@ -679,7 +679,7 @@ async function handleOAuthCallback(){
  const user=await response.json().catch(()=>({}));
  if(!response.ok||!user.id){
   history.replaceState(null,'',location.pathname+location.search);
-  dlg(at('account'),'Apple oturumu doğrulanamadı. Tekrar giriş yapmayı dene.',[['Tamam',accountDialog,1]]);
+  dlg(at('account'),'Google oturumu doğrulanamadı. Tekrar giriş yapmayı dene.',[['Tamam',accountDialog,1]]);
   return;
  }
  const expiresIn=Number(params.get('expires_in')||3600);
@@ -699,11 +699,20 @@ async function accountDialog(){
   $('#account-out').onclick=async()=>{try{await fetch(cfg.url+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.anonKey,Authorization:'Bearer '+authSession.access_token}})}catch{}setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('signedout'),[['OK',null,1]])};
   $('#account-del').onclick=()=>dlg(at('delete'),at('deleteAsk'),[[at('cancel'),accountDialog],[at('delete'),async()=>{try{const r=await fetch('/api/auth/delete',{method:'POST',headers:{Authorization:'Bearer '+authSession.access_token}});const d=await r.json();if(!r.ok)throw new Error(d.error||'Delete failed');setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('deleted'),[['OK',null,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}},1]]);
  }else{
-  $('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('guestInfo'))}</p><p class="muted" style="font-size:12px">Kayıt olduğunda e-posta adresin, hesap bildirimi için Ömer AI geliştiricisine gönderilir.</p><label>${esc(at('name'))}<input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Örn. Ömer"></label><label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" required></label><label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label><div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div><button id="auth-apple" type="button" style="width:100%;margin-top:10px;background:#111;color:#fff;border:1px solid #333;border-radius:10px;padding:11px;font-weight:600"> Apple ile giriş yap</button><button id="auth-forgot" type="button" class="muted" style="background:none;border:0;padding:8px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button></div>`;
+   $('#dgb').innerHTML=`<div class="account-wrap">
+    <p class="muted" style="margin:0 0 14px">ÖMER AI hesabına giriş yap veya ücretsiz hesap oluştur.</p>
+    <button id="auth-google" type="button" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#202124;border:1px solid #dadce0;border-radius:10px;padding:12px;font-weight:650"><span style="font-size:18px;font-weight:800;color:#4285f4">G</span> Google ile giriş yap</button>
+    <div style="display:flex;align-items:center;gap:10px;margin:15px 0;color:var(--muted);font-size:12px"><span style="height:1px;background:var(--line);flex:1"></span>veya e-posta ile devam et<span style="height:1px;background:var(--line);flex:1"></span></div>
+    <label id="auth-name-wrap" style="display:none">${esc(at('name'))}<input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Adın"></label>
+    <label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" placeholder="ornek@mail.com" required></label>
+    <label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" placeholder="En az 6 karakter" required></label>
+    <button id="auth-forgot" type="button" class="muted" style="display:block;margin:2px 0 12px auto;background:none;border:0;padding:4px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button>
+    <div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div>
+   </div>`;
   async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
-  $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
-  $('#auth-signup').onclick=()=>submitAuth('signup');
-  $('#auth-apple').onclick=()=>startAppleLogin();
+   let signupMode=false;
+   $('#auth-signup').onclick=()=>{if(!signupMode){signupMode=true;$('#auth-name-wrap').style.display='block';$('#auth-name').required=true;$('#auth-signup').textContent='Kaydı tamamla';$('#auth-name').focus();return}submitAuth('signup')};
+   $('#auth-google').onclick=()=>startGoogleLogin();
   $('#auth-forgot').onclick=async()=>{const email=$('#auth-email').value.trim();if(!email){dlg(at('account'),at('enterEmail'),[['OK',accountDialog,1]]);return}try{const cfg=await getAuthConfig();await authRequest('recover?redirect_to='+encodeURIComponent(location.origin+'/'),{email});dlg(at('account'),at('resetSent'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}};
  }
  accountButtons([[at('cancel'),()=>$('#dg').style.display='none'],...(!authSession?[[at('guest'),()=>$('#dg').style.display='none']]:[])]);$('#dg').style.display='flex';trAll();
@@ -719,7 +728,7 @@ async function handlePasswordRecovery(){
  $('#dg').style.display='flex';
 }
 $('#profile').onclick=accountDialog;
-handleOAuthCallback().catch(e=>console.error('Apple OAuth:',e));
+handleOAuthCallback().catch(e=>console.error('Google OAuth:',e));
 handlePasswordRecovery().catch(()=>{});
 updateProfileButton();
 $('#menu').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();settings()});
