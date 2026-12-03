@@ -639,6 +639,31 @@ async function sendDeveloperLoginEmail(user) {
   return { sent: true };
 }
 
+
+const welcomeEmailCooldown = new Map();
+async function sendWelcomeEmail(user) {
+  if (!RESEND_API_KEY || !EMAIL_FROM) return { skipped: true, reason: 'email-not-configured' };
+  const userId = String(user.id || '');
+  if (!userId) throw new Error('Kullanıcı doğrulanamadı.');
+  const now = Date.now();
+  if (now - (welcomeEmailCooldown.get(userId) || 0) < 24 * 60 * 60 * 1000) {
+    return { skipped: true, reason: 'already-sent-recently' };
+  }
+  const email = String(user.email || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if (!email) return { skipped: true, reason: 'email-missing' };
+  const html = `<div style="font-family:Arial,sans-serif;color:#222;line-height:1.6"><h2>ÖMER AI'ye hoş geldin!</h2><p>Hesabın başarıyla oluşturuldu.</p><p>ÖMER AI'yi ders, araştırma, kodlama ve projelerinde kullanabilirsin.</p><p>İyi çalışmalar!</p></div>`;
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: EMAIL_FROM, to: [email], subject: "ÖMER AI'ye hoş geldin!", html }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `Hoş geldin e-postası gönderilemedi (${response.status}).`);
+  welcomeEmailCooldown.set(userId, now);
+  return { sent: true };
+}
+
 function createServer() {
   return http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
@@ -661,6 +686,20 @@ function createServer() {
       } catch (error) {
         console.error('Giriş bildirimi:', error.message);
         return send(res, 400, { error: error.message || 'Giriş bildirimi gönderilemedi.' });
+      }
+    }
+
+
+    if (u.pathname === '/api/auth/welcome' && req.method === 'POST') {
+      try {
+        const token = bearer(req);
+        if (!token) return send(res, 401, { error: 'Oturum bulunamadı.' });
+        const user = await supabaseGetUser(token);
+        const result = await sendWelcomeEmail(user);
+        return send(res, 200, { ok: true, notification: result.sent ? 'sent' : result.reason || 'skipped' });
+      } catch (error) {
+        console.error('Hoş geldin e-postası:', error.message);
+        return send(res, 502, { error: error.message || 'Hoş geldin e-postası gönderilemedi.' });
       }
     }
 
