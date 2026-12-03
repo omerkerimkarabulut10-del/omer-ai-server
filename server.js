@@ -786,14 +786,14 @@ function createServer() {
         } = body;
         const savedMemory = normalizeMemory(memory);
         const validMessages = Array.isArray(messages) ? messages : [];
-        const conversation = validMessages.filter(x => x && typeof x.text === 'string').slice(-20);
+        const conversation = validMessages.filter(x => x && typeof x.text === 'string').slice(-40);
         while (conversation.length && conversation[0].role !== 'user') conversation.shift();
         if (!conversation.length) throw new Error('Mesaj boş.');
 
         const lastUserText = String(conversation[conversation.length - 1].text || '').slice(0, 30000);
         const hasImage = !!(image && image.data);
         const priorUserContext = isContextualFollowUp(lastUserText)
-          ? conversation.slice(0, -1).filter(x => x.role === 'user').slice(-2).map(x => String(x.text || '').slice(0, 700)).join(' ')
+          ? conversation.slice(0, -1).filter(x => x.role === 'user').slice(-4).map(x => String(x.text || '').slice(0, 900)).join(' ')
           : '';
         const interpretedText = [priorUserContext, lastUserText].filter(Boolean).join(' ').slice(-2500);
         const intent = classifyRequest(interpretedText);
@@ -840,7 +840,7 @@ function createServer() {
         }
 
         const systemPrompt = sys(mode, tone, savedMemory, lang, plan, task) + searchContext +
-          '\n\nYANIT SON KONTROLÜ: Soruyu gerçekten cevapla. Cevabı ilk cümlede ver. Normal sorularda 1-4 cümleyi geçme. Kullanıcı bir sonraki maçı soruyorsa yalnızca en erken GELECEK maçı bul; bugüne/yarına kilitlenme. Kaynakta doğrulanmayan rakip, tarih veya saat uydurma.';
+          '\n\nSOHBET SÜREKLİLİĞİ — ÇOK ÖNEMLİ: Bu istek tek başına değil, aynı sohbetin devamı olarak değerlendirilmelidir. Yanıtlamadan önce gönderilen konuşma geçmişini dikkatle incele. Kullanıcının önceki mesajlarda verdiği konu, amaç, isimler, tercihler, dosya/kod ayrıntıları ve yaptığı seçimleri ilgili olduklarında aktif bağlam olarak koru. “O”, “onu”, “aynısı”, “peki ya”, “devam et”, “bunu düzelt” gibi ifadelerin neye gönderme yaptığını önceki mesajlardan çöz. Kullanıcı bir önceki adımı veya konuyu sürdürüyorsa sıfırdan başlamış gibi davranma ve zaten verdiği bilgileri tekrar sorma. Konu gerçekten değiştiğinde eski konuyu zorla yeni yanıta taşıma. Geçmişte bulunmayan ayrıntıları uydurma; gerekli tek bilgi eksikse yalnızca onu sor. Önceki asistan yanıtındaki hata fark edilirse hatayı sürdürmek yerine düzelt.\n\nYANIT SON KONTROLÜ: Soruyu gerçekten cevapla. Cevabı ilk cümlede ver. Normal sorularda 1-4 cümleyi geçme. Kullanıcı bir sonraki maçı soruyorsa yalnızca en erken GELECEK maçı bul; bugüne/yarına kilitlenme. Kaynakta doğrulanmayan rakip, tarih veya saat uydurma.';
 
         const groqMessages = [
           { role: 'system', content: systemPrompt },
