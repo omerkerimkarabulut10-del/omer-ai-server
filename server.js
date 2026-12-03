@@ -16,6 +16,13 @@ const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
 const PORT = Number(process.env.PORT || 3000);
+// Optional Supabase Auth + Resend developer notifications (configure in Render env).
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
+const DEVELOPER_EMAIL = process.env.DEVELOPER_EMAIL || '';
+const EMAIL_FROM = process.env.EMAIL_FROM || '';
 const MAX_SEARCH_QUERIES = 3;
 const MAX_SEARCH_RESULTS = 9;
 const SEARCH_BUDGET_MS = 8500;
@@ -297,7 +304,7 @@ function getChromiumConfig() {
   const imported = require('@sparticuz/chromium');
   const chromium = imported?.default || imported?.Chromium || imported;
   const executablePath = typeof chromium?.executablePath === 'function'
-    ? chromium.executablePath.bind(chromium)
+  ? chromium.executablePath.bind(chromium)
     : typeof imported?.executablePath === 'function'
       ? imported.executablePath.bind(imported)
       : typeof chromium?.executablePath === 'string'
@@ -566,7 +573,7 @@ function readBody(req) {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
-  }
+}
 
 async function groq(body, timeoutMs = 120000) {
   if (!KEY) throw new Error('GROQ_API_KEY Render ortam değişkenlerinde tanımlı değil.');
@@ -585,13 +592,96 @@ async function groq(body, timeoutMs = 120000) {
   return data;
 }
 
+async function supabaseGetUser(accessToken) {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error('Hesap sistemi yapılandırılmamış.');
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(12000)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.id) throw new Error('Oturum geçersiz veya süresi dolmuş.');
+  return data;
+}
+
+function bearer(req) {
+  const h = String(req.headers.authorization || '');
+  return h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+}
+
+const developerAlertCooldown = new Map();
+async function sendDeveloperProblemEmail(error, where = 'server') {
+  if (!RESEND_API_KEY || !DEVELOPER_EMAIL || !EMAIL_FROM) return { skipped: true };
+  const raw = String(error?.message || error || 'Bilinmeyen hata').replace(/[\r\n<>]/g, ' ').slice(0, 350);
+  const key = `${where}:${raw.slice(0, 90)}`;
+  const now = Date.now();
+  if (now - (developerAlertCooldown.get(key) || 0) < 30 * 60 * 1000) return { throttled: true };
+  developerAlertCooldown.set(key, now);
+  const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'short' }).format(new Date());
+  const html = `<div style="font-family:Arial,sans-serif;color:#222"><h2>ÖMER AI — Hata bildirimi</h2><p><b>Bölüm:</b> ${where}</p><p><b>Hata:</b> ${raw}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Gizli anahtarlar ve sohbet içeriği bu bildirime eklenmez.</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: EMAIL_FROM, to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Sunucu hata bildirimi', html }), signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`Hata bildirimi gönderilemedi (${r.status}).`);
+  return { sent: true };
+}
+
+async function sendDeveloperLoginEmail(user) {
+  if (!RESEND_API_KEY || !DEVELOPER_EMAIL || !EMAIL_FROM) return { skipped: true };
+  const displayEmail = String(user.email || 'E-posta bilgisi yok').replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
+  const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'short' }).format(new Date());
+  const html = `<div style="font-family:Arial,sans-serif;color:#222"><h2>ÖMER AI — Kullanıcı girişi</h2><p>ÖMER AI'ye yeni bir kullanıcı giriş yaptı.</p><p><b>E-posta:</b> ${displayEmail}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Bu bildirimde sohbet içeriği veya parola bulunmaz.</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: EMAIL_FROM, to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Yeni kullanıcı girişi', html }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || `E-posta gönderilemedi (${r.status}).`);
+  return { sent: true };
+}
+
 function createServer() {
   return http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+
+    if (u.pathname === '/api/auth/config' && req.method === 'GET') {
+      return send(res, 200, { configured: !!(SUPABASE_URL && SUPABASE_ANON_KEY), url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY });
+    }
+
+    if (u.pathname === '/api/auth/notify-login' && req.method === 'POST') {
+      try {
+        const token = bearer(req);
+        if (!token) return send(res, 401, { error: 'Oturum bulunamadı.' });
+        const user = await supabaseGetUser(token);
+        const result = await sendDeveloperLoginEmail(user);
+        return send(res, 200, { ok: true, notification: result.skipped ? 'not-configured' : 'sent' });
+      } catch (error) {
+        console.error('Giriş bildirimi:', error.message);
+        return send(res, 400, { error: error.message || 'Giriş bildirimi gönderilemedi.' });
+      }
+    }
+
+    if (u.pathname === '/api/auth/delete' && req.method === 'POST') {
+      try {
+        const token = bearer(req);
+        if (!token) return send(res, 401, { error: 'Oturum bulunamadı.' });
+        if (!SUPABASE_SERVICE_ROLE_KEY) return send(res, 503, { error: 'Hesap silme için yönetici anahtarı Render ortamında tanımlı değil.' });
+        const user = await supabaseGetUser(token);
+        const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+          method: 'DELETE',
+          headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}` },
+          signal: AbortSignal.timeout(15000)
+        });
+        if (!r.ok) return send(res, 502, { error: 'Hesap silme işlemi sağlayıcı tarafından tamamlanamadı.' });
+        return send(res, 200, { ok: true });
+      } catch (error) {
+        console.error('Hesap silme:', error.message);
+        return send(res, 400, { error: error.message || 'Hesap silinemedi.' });
+      }
+    }
 
     if (u.pathname === '/api/health') {
       return send(res, 200, {
@@ -644,6 +734,7 @@ function createServer() {
             console.warn('Google hızlı araştırma hatası:', error.message);
           }
         }
+        if (searchErrors.length) sendDeveloperProblemEmail(searchErrors.join(' | '), 'google-search').catch(e => console.error('Geliştirici arama bildirimi:', e.message));
 
         let searchContext = '';
         if (searchDecision && researchText) {
@@ -748,6 +839,7 @@ function createServer() {
         });
       } catch (error) {
         console.error('ÖMER AI hata:', error);
+        sendDeveloperProblemEmail(error, 'chat').catch(e => console.error('Geliştirici hata e-postası:', e.message));
         const timedOut = /timeout|aborted|süre|zaman/i.test(String(error.message || ''));
         send(res, timedOut ? 200 : 500, timedOut
           ? { text: 'Bu isteği şu anda tamamlayamadım. Biraz sonra tekrar deneyebilir veya soruyu daha net ifade edebilirsin.', sources: [], webSearch: { attempted: true, error: error.message } }
