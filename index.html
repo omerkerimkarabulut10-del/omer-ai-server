@@ -40,6 +40,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
 header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--bd)}
 header h1{font-size:22px}
+#profile{width:40px;height:40px;border-radius:50%;border:1px solid #51408c;background:linear-gradient(145deg,#21154a,#10152a);display:grid;place-items:center;font-size:18px;flex-shrink:0}
+.account-wrap{display:grid;gap:10px}.account-wrap input,.account-wrap select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:#09091a;color:var(--tx);font:inherit}.account-wrap button{padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:#15112e}.account-wrap button.primary{background:var(--g);border:0;font-weight:700}.account-wrap .muted{font-size:12px;color:var(--mu)}.account-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sp{flex:1}
 .chip{border:1px solid var(--bd);background:#0d0b2a;border-radius:16px;padding:6px 14px;font-size:14px}
 .ib{width:38px;height:38px;border-radius:10px;font-size:19px}
@@ -152,7 +154,7 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 <div id="main">
  <header><button class="ib" id="burger" type="button" aria-label="Menüyü aç veya kapat">☰</button><h1>ÖMER AI</h1><span class="sp"></span>
  <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • TR</button>
-<button class="ib" id="menu" type="button" title="Ayarlar">⋮</button></header>
+<button id="profile" type="button" aria-label="Hesap" title="Hesap">👤</button><button class="ib" id="menu" type="button" title="Ayarlar">⋮</button></header>
  <div id="chat">
   <div id="search-status" role="status" aria-live="polite">Google'da araştırıp kaynakları kontrol ediyor…</div>
   <div id="wel"><div class="logo" id="wel-logo"></div>
@@ -233,10 +235,10 @@ const MODES={
 };
 const STUDIO_META={};
 
-let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,fs:16,lang:'auto'},img=null,busy=false,rec=null;
+ let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,fs:16,lang:'auto'},img=null,busy=false,rec=null;
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
 if(!MODES[S.mode])S.mode='chat';
- if(!Array.isArray(S.mem))S.mem=[];
+if(!Array.isArray(S.mem))S.mem=[];
 S.mem=S.mem.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean).slice(-40);
 const save=()=>{try{S.chats=S.chats.slice(0,100);localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 function addMemoryNote(value){
@@ -462,7 +464,7 @@ function renderStudioBox(){}
 
 function render(){
   const c=cur(),L=c?c.msgs:[];
- $('#in').placeholder=MODES[S.mode][3];
+  $('#in').placeholder=MODES[S.mode][3];
   $('#tn').textContent=S.tone;
   $('#wel').style.display=L.length?'none':'flex';
   $('#msgs').innerHTML=L.map(x=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\n/g,'<br>')}</div>`
@@ -642,6 +644,44 @@ function settings(){const o=(a,v)=>a.map(x=>`<option value="${x}"${x==v?' select
  $('#s2').onchange=e=>{S.search=e.target.checked;save()};
  $('#s3').onchange=e=>{S.tts=e.target.checked;if(!S.tts&&window.speechSynthesis)speechSynthesis.cancel();save()};
  $('#s4').onchange=e=>{S.fs={'Küçük':14,'Normal':16,'Büyük':18}[e.target.value];applyFs();save()};trAll()}
+const AUTH_KEY='omer_ai_auth_v1';
+let authConfig=null,authSession=null;
+const A={
+ tr:{account:'Hesap',guest:'Misafir modu',guestInfo:'Hesap açmadan ÖMER AI’yi kullanabilirsin. Sohbetler bu cihazda kalır.',create:'Hesap oluştur',login:'Giriş yap',email:'E-posta',password:'Şifre',confirm:'E-posta doğrulaması gerekebilir. Gelen kutunu kontrol et.',logged:'Hesabın',logout:'Çıkış yap',delete:'Hesabı sil',cancel:'Vazgeç',language:'Dil',settings:'Hesap ayarları',signedout:'Çıkış yapıldı.',deleted:'Hesap silindi.',deleteAsk:'Hesabın kalıcı olarak silinsin mi? Bu işlem geri alınamaz.',loginOk:'Giriş başarılı.',signupOk:'Kayıt isteği gönderildi. E-posta doğrulaması gerekiyorsa gelen kutunu kontrol et.',setup:'Hesap sistemi henüz yapılandırılmadı.',forgot:'Hesap işlemleri için e-posta ve şifreni kullan.'},
+ en:{account:'Account',guest:'Guest mode',guestInfo:'Use ÖMER AI without an account. Chats stay on this device.',create:'Create account',login:'Sign in',email:'Email',password:'Password',confirm:'Email confirmation may be required. Check your inbox.',logged:'Signed in as',logout:'Sign out',delete:'Delete account',cancel:'Cancel',language:'Language',settings:'Account settings',signedout:'Signed out.',deleted:'Account deleted.',deleteAsk:'Permanently delete your account? This cannot be undone.',loginOk:'Signed in.',signupOk:'Registration request sent. Check your inbox if confirmation is required.',setup:'Account system is not configured yet.',forgot:'Use your email and password for account actions.'},
+ de:{account:'Konto',guest:'Gastmodus',guestInfo:'ÖMER AI ohne Konto nutzen. Chats bleiben auf diesem Gerät.',create:'Konto erstellen',login:'Anmelden',email:'E-Mail',password:'Passwort',confirm:'E-Mail-Bestätigung kann erforderlich sein.',logged:'Angemeldet als',logout:'Abmelden',delete:'Konto löschen',cancel:'Abbrechen',language:'Sprache',settings:'Kontoeinstellungen',signedout:'Abgemeldet.',deleted:'Konto gelöscht.',deleteAsk:'Konto dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.',loginOk:'Angemeldet.',signupOk:'Registrierung gesendet. Prüfe gegebenenfalls deine E-Mail.',setup:'Kontosystem ist noch nicht eingerichtet.',forgot:'Verwende deine E-Mail und dein Passwort.'},
+ es:{account:'Cuenta',guest:'Modo invitado',guestInfo:'Usa ÖMER AI sin cuenta. Los chats quedan en este dispositivo.',create:'Crear cuenta',login:'Iniciar sesión',email:'Correo',password:'Contraseña',confirm:'Puede ser necesaria la confirmación por correo.',logged:'Sesión iniciada como',logout:'Cerrar sesión',delete:'Eliminar cuenta',cancel:'Cancelar',language:'Idioma',settings:'Ajustes de cuenta',signedout:'Sesión cerrada.',deleted:'Cuenta eliminada.',deleteAsk:'¿Eliminar la cuenta permanentemente? No se puede deshacer.',loginOk:'Sesión iniciada.',signupOk:'Solicitud enviada. Revisa tu correo si se requiere confirmación.',setup:'El sistema de cuentas aún no está configurado.',forgot:'Usa tu correo y contraseña.'},
+ fr:{account:'Compte',guest:'Mode invité',guestInfo:'Utilisez ÖMER AI sans compte. Les chats restent sur cet appareil.',create:'Créer un compte',login:'Se connecter',email:'E-mail',password:'Mot de passe',confirm:'Une confirmation par e-mail peut être nécessaire.',logged:'Connecté en tant que',logout:'Déconnexion',delete:'Supprimer le compte',cancel:'Annuler',language:'Langue',settings:'Paramètres du compte',signedout:'Déconnecté.',deleted:'Compte supprimé.',deleteAsk:'Supprimer définitivement le compte ? Cette action est irréversible.',loginOk:'Connecté.',signupOk:'Demande envoyée. Vérifiez votre e-mail si nécessaire.',setup:'Le système de compte n’est pas configuré.',forgot:'Utilisez votre e-mail et votre mot de passe.'},
+ ar:{account:'الحساب',guest:'وضع الضيف',guestInfo:'استخدم ÖMER AI دون حساب. تبقى المحادثات على هذا الجهاز.',create:'إنشاء حساب',login:'تسجيل الدخول',email:'البريد الإلكتروني',password:'كلمة المرور',confirm:'قد يلزم تأكيد البريد الإلكتروني.',logged:'تم تسجيل الدخول باسم',logout:'تسجيل الخروج',delete:'حذف الحساب',cancel:'إلغاء',language:'اللغة',settings:'إعدادات الحساب',signedout:'تم تسجيل الخروج.',deleted:'تم حذف الحساب.',deleteAsk:'هل تريد حذف الحساب نهائيًا؟ لا يمكن التراجع.',loginOk:'تم تسجيل الدخول.',signupOk:'تم إرسال طلب التسجيل. تحقق من بريدك.',setup:'لم يتم إعداد نظام الحساب بعد.',forgot:'استخدم بريدك وكلمة المرور.'},
+ ru:{account:'Аккаунт',guest:'Гостевой режим',guestInfo:'Используйте ÖMER AI без аккаунта. Чаты остаются на устройстве.',create:'Создать аккаунт',login:'Войти',email:'Электронная почта',password:'Пароль',confirm:'Может потребоваться подтверждение почты.',logged:'Вы вошли как',logout:'Выйти',delete:'Удалить аккаунт',cancel:'Отмена',language:'Язык',settings:'Настройки аккаунта',signedout:'Вы вышли.',deleted:'Аккаунт удалён.',deleteAsk:'Удалить аккаунт навсегда? Это действие нельзя отменить.',loginOk:'Вход выполнен.',signupOk:'Запрос отправлен. Проверьте почту при необходимости.',setup:'Система аккаунтов ещё не настроена.',forgot:'Используйте почту и пароль.'}
+};
+const at=k=>(A[LG]||A.en)[k]||A.en[k]||k;
+function getAuthSession(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch{return null}}
+function setAuthSession(v){authSession=v;try{v?localStorage.setItem(AUTH_KEY,JSON.stringify(v)):localStorage.removeItem(AUTH_KEY)}catch{}updateProfileButton()}
+function updateProfileButton(){const u=authSession?.user;$('#profile').textContent=u?(String(u.email||'Ö').trim()[0]||'Ö').toLocaleUpperCase(): '👤';$('#profile').title=u?.email||at('account')}
+async function getAuthConfig(){if(authConfig)return authConfig;try{const r=await fetch('/api/auth/config');authConfig=await r.json()}catch{authConfig={configured:false}}return authConfig}
+async function authRequest(path,body){const cfg=await getAuthConfig();if(!cfg?.configured)throw new Error(at('setup'));const r=await fetch(cfg.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:cfg.anonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||'Account request failed');return d}
+async function accountDialog(){
+ const cfg=await getAuthConfig();authSession=getAuthSession();updateProfileButton();
+ $('#dgt').textContent='👤 '+at('account');$('#dgb').innerHTML='';$('#dgs').innerHTML='';
+ if(!cfg?.configured){$('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('setup'))}</p><p class="muted">${esc(at('guestInfo'))}</p></div>`;accountButtons([[at('cancel'),()=>$('#dg').style.display='none'],[at('guest'),()=>$('#dg').style.display='none']]);$('#dg').style.display='flex';return}
+ if(authSession?.access_token&&authSession?.user){
+  $('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('logged'))}:</p><strong>${esc(authSession.user.email||'')}</strong><label>${esc(at('language'))}<select id="account-lang">${LGS.map(([k,n])=>`<option value="${k}"${k===S.lang?' selected':''}>${n}</option>`).join('')}</select></label><p class="muted">${esc(at('guestInfo'))}</p><div class="account-actions"><button id="account-out">${esc(at('logout'))}</button><button id="account-del">${esc(at('delete'))}</button></div></div>`;
+  $('#account-lang').onchange=e=>{S.lang=e.target.value;save();applyLang();render();accountDialog()};
+  $('#account-out').onclick=async()=>{try{await fetch(cfg.url+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.anonKey,Authorization:'Bearer '+authSession.access_token}})}catch{}setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('signedout'),[['OK',null,1]])};
+  $('#account-del').onclick=()=>dlg(at('delete'),at('deleteAsk'),[[at('cancel'),accountDialog],[at('delete'),async()=>{try{const r=await fetch('/api/auth/delete',{method:'POST',headers:{Authorization:'Bearer '+authSession.access_token}});const d=await r.json();if(!r.ok)throw new Error(d.error||'Delete failed');setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('deleted'),[['OK',null,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}},1]]);
+ }else{
+  $('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('guestInfo'))}</p><label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" required></label><label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label><div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div><p class="muted">${esc(at('forgot'))}</p><label>${esc(at('language'))}<select id="account-lang">${LGS.map(([k,n])=>`<option value="${k}"${k===S.lang?' selected':''}>${n}</option>`).join('')}</select></label></div>`;
+  $('#account-lang').onchange=e=>{S.lang=e.target.value;save();applyLang();render();accountDialog()};
+  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value;if(!email||password.length<6){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const d=await authRequest(kind,{email,password});if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
+  $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
+  $('#auth-signup').onclick=()=>submitAuth('signup');
+ }
+ accountButtons([[at('cancel'),()=>$('#dg').style.display='none'],...(!authSession?[[at('guest'),()=>$('#dg').style.display='none']]:[])]);$('#dg').style.display='flex';trAll();
+}
+function accountButtons(btns){$('#dgs').innerHTML='';btns.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn&&fn()};$('#dgs').appendChild(b)})}
+$('#profile').onclick=accountDialog;
+updateProfileButton();
 $('#menu').onclick=settings;
 $('#tone').onclick=()=>{S.tone=TONES[(TONES.indexOf(S.tone)+1)%TONES.length];save();render()};
 $('#memb').onclick=()=>S.mem.length?dlg('Hafıza','- '+S.mem.join('\n- '),[['Kapat'],['Hafızayı sil',()=>{S.mem=[];save();render()},1]]):dlg('Hafıza','Hafıza boş. Kaydetmek için mesaj kutusuna şunu yaz:\nhatırla: adım Ömer',[['Tamam',null,1]]);
