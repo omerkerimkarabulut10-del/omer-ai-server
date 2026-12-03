@@ -60,8 +60,7 @@ header h1{font-size:22px}
 .cd h3 i{font-style:normal;width:36px;height:36px;border-radius:10px;background:#1b1747;display:grid;place-items:center}
 .cd p{margin:0;font-size:14px}
 #msgs{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.m{padding:12px 16px;border-radius:18px;max-width:92%;overflow-wrap:anywhere;font-size:var(--chat-font-size,16px)!important}
-#msgs .m *{font-size:inherit!important}
+.m{padding:12px 16px;border-radius:18px;max-width:92%;overflow-wrap:anywhere;font-size:16px!important}
 .m.u{align-self:flex-end;background:linear-gradient(90deg,#7c3aed,#5b4fe8)}
 .m.a{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}
 .m code{background:#1a1740;padding:1px 6px;border-radius:6px;font-size:.9em}
@@ -139,7 +138,7 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 .m mjx-container[display="true"]{margin:12px 0!important}
 #hist{overscroll-behavior:contain;touch-action:pan-y}
 .hi{touch-action:pan-y;user-select:none;-webkit-user-select:none}
-@media(max-width:600px){#sb{width:min(300px,88vw)}#hist{min-height:100px}#msgs .m{font-size:var(--chat-font-size,16px)!important;line-height:1.65}#msgs .m *{font-size:inherit!important}}
+@media(max-width:600px){#sb{width:min(300px,88vw)}#hist{min-height:100px}#msgs .m{font-size:16px!important;line-height:1.65}}
 </style>
 <script>window.MathJax={tex:{inlineMath:[["\\(","\\)"],["$","$"]],displayMath:[["\\[","\\]"],["$$","$$"]],processEscapes:true},options:{skipHtmlTags:["script","noscript","style","textarea","pre","code"]}};</script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
@@ -236,7 +235,7 @@ const MODES={
 };
 const STUDIO_META={};
 
- let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,fs:16,lang:'auto'},img=null,busy=false,rec=null;
+ let S={chats:[],cur:null,mode:'chat',tone:TONES[0],mem:[],search:true,tts:false,lang:'auto'},img=null,busy=false,rec=null;
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
 if(!MODES[S.mode])S.mode='chat';
 if(!Array.isArray(S.mem))S.mem=[];
@@ -299,10 +298,6 @@ const T=[
 [`Ton`,`Tone`,`Ton`,`Tono`,`Ton`,`النبرة`,`Тон`],
 [`Web araması`,`Web search`,`Websuche`,`Búsqueda web`,`Recherche web`,`البحث على الويب`,`Поиск в сети`],
 [`Yanıtı sesli oku`,`Read replies aloud`,`Antworten vorlesen`,`Leer respuestas en voz alta`,`Lire les réponses à voix haute`,`قراءة الردود بصوت عالٍ`,`Озвучивать ответы`],
-[`Yazı boyutu`,`Text size`,`Schriftgröße`,`Tamaño del texto`,`Taille du texte`,`حجم الخط`,`Размер текста`],
-[`Küçük`,`Small`,`Klein`,`Pequeño`,`Petit`,`صغير`,`Мелкий`],
-[`Normal`,`Normal`,`Normal`,`Normal`,`Normal`,`عادي`,`Обычный`],
-[`Büyük`,`Large`,`Groß`,`Grande`,`Grand`,`كبير`,`Крупный`],
 [`Hafızayı sil`,`Clear memory`,`Speicher löschen`,`Borrar memoria`,`Effacer la mémoire`,`مسح الذاكرة`,`Очистить память`],
 [`Geçmişi sil`,`Clear history`,`Verlauf löschen`,`Borrar historial`,`Effacer l'historique`,`مسح السجل`,`Очистить историю`],
 [`Tamam`,`OK`,`OK`,`Aceptar`,`OK`,`حسنًا`,`ОК`],
@@ -636,15 +631,14 @@ function dlg(t,b,btns){$('#dgt').textContent=t;$('#dgb').textContent=b;$('#dgs')
  btns.forEach(([l,f,p])=>{const x=document.createElement('button');x.type='button';x.textContent=l;if(p)x.className='pr';x.onclick=()=>{$('#dg').style.display='none';f&&f()};$('#dgs').appendChild(x)});$('#dg').style.display='flex';trAll()}
 function clearAll(){dlg('Sohbet geçmişi','Tüm sohbetler silinsin mi?',[['Vazgeç',settings],['Hepsini sil',()=>{S.chats=[];S.cur=null;newChat(true);save();render()},1]])}
 function clearMem(){dlg('Hafıza','Kayıtlı tüm notlar silinsin mi?',[['Vazgeç',settings],['Sil',()=>{S.mem=[];save()},1]])}
-function applyFs(){const size=[14,16,18].includes(Number(S.fs))?Number(S.fs):16;S.fs=size;document.documentElement.style.setProperty('--chat-font-size',size+'px');document.body.dataset.chatFontSize=String(size);const msgs=$('#msgs'),input=$('#in');if(msgs){msgs.style.setProperty('--chat-font-size',size+'px');msgs.style.setProperty('font-size',size+'px','important')}if(input)input.style.setProperty('font-size',size+'px','important');const picker=$('#s4');if(picker)picker.value=String(size)}
 function settings(){const o=(a,v)=>a.map(x=>`<option value="${x}"${x==v?' selected':''}>${x}</option>`).join('');
  dlg('⚙️ Ayarlar','',[['Hafızayı sil',clearMem],['Geçmişi sil',clearAll],['Tamam',null,1]]);
- $('#dgb').innerHTML=`<label class="sr">Dil / Language<select id="s0">${LGS.map(([k,n])=>`<option value="${k}"${k==S.lang?' selected':''}>${n}</option>`).join('')}</select></label><label class="sr">Ton<select id="s1">${o(TONES,S.tone)}</select></label><label class="sr">Web araması<input type="checkbox" id="s2"${S.search?' checked':''}></label><label class="sr">Yanıtı sesli oku<input type="checkbox" id="s3"${S.tts?' checked':''}></label><label class="sr">Yazı boyutu<select id="s4"><option value="14"${Number(S.fs)===14?' selected':''}>Küçük</option><option value="16"${Number(S.fs)===16?' selected':''}>Normal</option><option value="18"${Number(S.fs)===18?' selected':''}>Büyük</option></select></label><div style="margin-top:10px;font-size:13px">${tt('Kayıtlı hafıza notu')}: ${S.mem.length}</div>`;
+ $('#dgb').innerHTML=`<label class="sr">Dil / Language<select id="s0">${LGS.map(([k,n])=>`<option value="${k}"${k==S.lang?' selected':''}>${n}</option>`).join('')}</select></label><label class="sr">Ton<select id="s1">${o(TONES,S.tone)}</select></label><label class="sr">Web araması<input type="checkbox" id="s2"${S.search?' checked':''}></label><label class="sr">Yanıtı sesli oku<input type="checkbox" id="s3"${S.tts?' checked':''}></label><div style="margin-top:10px;font-size:13px">${tt('Kayıtlı hafıza notu')}: ${S.mem.length}</div>`;
  $('#s0').onchange=e=>{S.lang=e.target.value;save();applyLang();render();settings()};
  $('#s1').onchange=e=>{S.tone=e.target.value;save();render()};
  $('#s2').onchange=e=>{S.search=e.target.checked;save()};
  $('#s3').onchange=e=>{S.tts=e.target.checked;if(!S.tts&&window.speechSynthesis)speechSynthesis.cancel();save()};
- $('#s4').onchange=e=>{S.fs=Number(e.target.value);applyFs();save();render()};trAll();applyFs()}
+
 const AUTH_KEY='omer_ai_auth_v1';
 let authConfig=null,authSession=null;
 const A={
@@ -672,8 +666,8 @@ async function accountDialog(){
   $('#account-out').onclick=async()=>{try{await fetch(cfg.url+'/auth/v1/logout',{method:'POST',headers:{apikey:cfg.anonKey,Authorization:'Bearer '+authSession.access_token}})}catch{}setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('signedout'),[['OK',null,1]])};
   $('#account-del').onclick=()=>dlg(at('delete'),at('deleteAsk'),[[at('cancel'),accountDialog],[at('delete'),async()=>{try{const r=await fetch('/api/auth/delete',{method:'POST',headers:{Authorization:'Bearer '+authSession.access_token}});const d=await r.json();if(!r.ok)throw new Error(d.error||'Delete failed');setAuthSession(null);$('#dg').style.display='none';dlg(at('account'),at('deleted'),[['OK',null,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}},1]]);
  }else{
-  $('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('guestInfo'))}</p><label>${esc(at('name'))}<input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Örn. Ömer"></label><label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" required></label><label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label><div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div><button id="auth-forgot" type="button" class="muted" style="background:none;border:0;padding:8px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button></div>`;
-  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
+  $('#dgb').innerHTML=`<div class="account-wrap"><p>${esc(at('guestInfo'))}</p><p class="muted" style="font-size:12px">Kayıt olduğunda e-posta adresin, hesap bildirimi için Ömer AI geliştiricisine gönderilir.</p><label>${esc(at('name'))}<input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Örn. Ömer"></label><label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" required></label><label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" required></label><div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div><button id="auth-forgot" type="button" class="muted" style="background:none;border:0;padding:8px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button></div>`;
+  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
   $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
   $('#auth-signup').onclick=()=>submitAuth('signup');
   $('#auth-forgot').onclick=async()=>{const email=$('#auth-email').value.trim();if(!email){dlg(at('account'),at('enterEmail'),[['OK',accountDialog,1]]);return}try{const cfg=await getAuthConfig();await authRequest('recover?redirect_to='+encodeURIComponent(location.origin+'/'),{email});dlg(at('account'),at('resetSent'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}};
@@ -709,7 +703,7 @@ $('#mic').onclick=()=>{if(!SR)return dlg('Ses tanıma','Bu tarayıcı sesle yazm
  rec.onend=()=>{rec=null;$('#mic').classList.remove('on')};$('#mic').classList.add('on');rec.start()};
 fetch('/api/health').then(r=>r.json()).then(d=>{if(!d.key){$('#st').innerHTML='<span class="dot off"></span>Anahtar yok';trAll()}}).catch(()=>{$('#st').innerHTML='<span class="dot off"></span>Çevrimdışı';trAll()});
 
-authSession=getAuthSession();applyFs();applyLang();if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
+if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
 </script>
 </body>
 </html>
