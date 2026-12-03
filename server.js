@@ -639,7 +639,7 @@ async function sendDeveloperLoginEmail(user) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Yeni kullanıcı girişi', html }),
+    body: JSON.stringify({ from: emailSender(), to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Yeni kullanıcı girişi', html }),
     signal: AbortSignal.timeout(15000)
   });
   const data = await r.json().catch(() => ({}));
@@ -686,7 +686,7 @@ async function sendWelcomeEmail(user) {
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [email], subject: "ÖMER AI'ye hoş geldin!", html }),
+    body: JSON.stringify({ from: emailSender(), to: [email], subject: "ÖMER AI'ye hoş geldin!", html }),
     signal: AbortSignal.timeout(15000)
   });
   const data = await response.json().catch(() => ({}));
