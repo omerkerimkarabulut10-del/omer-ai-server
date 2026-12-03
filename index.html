@@ -37,15 +37,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .ft{display:flex;justify-content:space-between;font-size:14px;color:var(--mu);border-top:1px solid var(--bd);padding-top:12px;flex-shrink:0}
 .ft button{border:1px solid var(--bd);border-radius:10px;padding:5px 10px;color:var(--tx)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#34d399;margin-right:7px}.dot.off{background:#f87171}
-#main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
+#main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;height:100%}
 header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--bd)}
 header h1{font-size:22px}
+#menu{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;position:relative;z-index:6;pointer-events:auto;border:1px solid var(--bd);background:#11102a;border-radius:12px}
+#menu svg{display:block;pointer-events:none}
 #profile{width:40px;height:40px;border-radius:50%;border:1px solid #51408c;background:linear-gradient(145deg,#21154a,#10152a);display:grid;place-items:center;font-size:18px;flex-shrink:0}
 .account-wrap{display:grid;gap:10px}.account-wrap input,.account-wrap select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:#09091a;color:var(--tx);font:inherit}.account-wrap button{padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:#15112e}.account-wrap button.primary{background:var(--g);border:0;font-weight:700}.account-wrap .muted{font-size:12px;color:var(--mu)}.account-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sp{flex:1}
 .chip{border:1px solid var(--bd);background:#0d0b2a;border-radius:16px;padding:6px 14px;font-size:14px}
 .ib{width:38px;height:38px;border-radius:10px;font-size:19px}
-#chat{flex:1;overflow:auto;padding:16px;position:relative}
+#chat{flex:1 1 auto;min-height:0;overflow:auto;padding:16px;position:relative}
 #search-status{display:none;position:sticky;top:4px;margin:0 auto 10px;width:max-content;max-width:90%;padding:5px 12px;border:1px solid #51428b;border-radius:999px;background:#17132dcc;color:#c4b5fd;font-size:12px;opacity:.68;backdrop-filter:blur(8px);z-index:5;animation:searchPulse 1.5s ease-in-out infinite}
 #search-status.on{display:block}
 @keyframes searchPulse{50%{opacity:.38}}
@@ -54,11 +56,6 @@ header h1{font-size:22px}
 #wel h2{font-size:clamp(26px,5vw,44px);line-height:1.15}
 #wel h2 span{background:linear-gradient(90deg,#fff,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent}
 #wel p{color:var(--mu);margin:14px 0 26px;max-width:760px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:14px;width:100%}
-.cd{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:18px;text-align:center}
-.cd h3{font-size:17px;display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:8px}
-.cd h3 i{font-style:normal;width:36px;height:36px;border-radius:10px;background:#1b1747;display:grid;place-items:center}
-.cd p{margin:0;font-size:14px}
 #msgs{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .m{padding:12px 16px;border-radius:18px;max-width:92%;overflow-wrap:anywhere;font-size:16px!important}
 .m.u{align-self:flex-end;background:linear-gradient(90deg,#7c3aed,#5b4fe8)}
@@ -80,7 +77,7 @@ pre{padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Menlo,monospace;max-h
 .dots i{display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--p);animation:b 1s infinite}
 .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
 @keyframes b{50%{opacity:.2;transform:translateY(-4px)}}
-#bar{padding:8px 16px calc(10px + env(safe-area-inset-bottom))}
+#bar{flex:0 0 auto;position:relative;z-index:4;width:100%;padding:8px 16px calc(10px + env(safe-area-inset-bottom))}
 #studio-box{display:none;max-width:1100px;margin:0 auto 8px;background:#0d1026;border:1px solid #4c3b9e;border-radius:16px;padding:10px 12px;gap:8px;flex-direction:column}
 #studio-box.on{display:flex}
 .sb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -92,7 +89,7 @@ pre{padding:12px;overflow:auto;font:13px/1.45 ui-monospace,Menlo,monospace;max-h
 #studio-in{flex:1;min-width:0;background:#070717;border:1px solid #2b2559;border-radius:12px;padding:9px 12px;color:var(--tx);font:14px/1.4 system-ui,-apple-system,sans-serif;outline:0}
 #studio-in:focus{border-color:#a855f7}
 #studio-send{background:var(--g);border-radius:11px;padding:0 16px;height:38px;font-weight:700;font-size:13px;flex-shrink:0}
-#box{max-width:1100px;margin:auto;display:flex;gap:10px;align-items:flex-end;background:#0a0a1f;border:1px solid var(--bd);border-radius:20px;padding:10px}
+#box{width:100%;min-height:64px;max-width:1100px;margin:auto;display:flex;gap:10px;align-items:flex-end;background:#0a0a1f;border:1px solid var(--bd);border-radius:20px;padding:10px}
 #box .ib{background:#14122e;flex-shrink:0;width:44px;height:44px}
 #mic.on{background:#b91c1c}
 #in{flex:1;background:none;border:0;outline:0;color:var(--tx);font:inherit;resize:none;max-height:160px;padding:10px 4px}
@@ -154,18 +151,12 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 <div id="main">
  <header><button class="ib" id="burger" type="button" aria-label="Menüyü aç veya kapat">☰</button><h1>ÖMER AI</h1><span class="sp"></span>
  <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • TR</button>
-<button id="profile" type="button" aria-label="Hesap" title="Hesap">👤</button><button class="ib" id="menu" type="button" title="Ayarlar">⋮</button></header>
+<button id="profile" type="button" aria-label="Hesap" title="Hesap">👤</button><button class="ib" id="menu" type="button" aria-label="Ayarlar" title="Ayarlar"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.6 2.8-1.4-.5a7.8 7.8 0 0 1-1.6.9l-.2 1.5h-3.3l-.2-1.5a7.8 7.8 0 0 1-1.6-.9l-1.4.5-1.6-2.8 1.1-.9a7.4 7.4 0 0 1 0-1.9l-1.1-.9 1.6-2.8 1.4.5a7.8 7.8 0 0 1 1.6-.9l.2-1.5h3.3l.2 1.5a7.8 7.8 0 0 1 1.6.9l1.4-.5 1.6 2.8-1.1.9a7.4 7.4 0 0 1 0 1.9Z"/></svg></button></header>
  <div id="chat">
   <div id="search-status" role="status" aria-live="polite">Google'da araştırıp kaynakları kontrol ediyor…</div>
   <div id="wel"><div class="logo" id="wel-logo"></div>
    <h2><span>Ömer AI'e Hoş Geldiniz</span></h2>
    <p>Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.</p>
-   <div class="cards" aria-label="Başlangıç önerileri">
-    <button class="cd" type="button" data-prompt="Bugünkü derslerime çalışmam için bana yardımcı olur musun?"><h3><i>📚</i> Ders yardımı</h3><p>Konuları açıkla, örnek sorular çöz ve sınava hazırlanmama yardım et.</p></button>
-    <button class="cd" type="button" data-prompt="Bu konuyu güvenilir kaynaklarla araştırıp özetler misin?"><h3><i>🔎</i> Akıllı araştırma</h3><p>Güncel bilgileri araştır ve kaynakları göster.</p></button>
-    <button class="cd" type="button" data-prompt="Bana açıklamalı ve çalışan bir kod örneği hazırlar mısın?"><h3><i>💻</i> Kodlama</h3><p>Kod yaz, hataları bul ve adım adım açıkla.</p></button>
-    <button class="cd" type="button" data-prompt="Bir proje fikri bulmama ve bunu geliştirmeme yardım eder misin?"><h3><i>🛠️</i> Proje geliştirme</h3><p>Fikirleri planla ve uygulanabilir projelere dönüştür.</p></button>
-   </div>
 </div>
   <div id="msgs"></div>
  </div>
@@ -644,6 +635,8 @@ function settings(){const o=(a,v)=>a.map(x=>`<option value="${x}"${x==v?' select
  $('#s1').onchange=e=>{S.tone=e.target.value;save();render()};
  $('#s2').onchange=e=>{S.search=e.target.checked;save()};
  $('#s3').onchange=e=>{S.tts=e.target.checked;if(!S.tts&&window.speechSynthesis)speechSynthesis.cancel();save()};
+ trAll();
+}
 
 const AUTH_KEY='omer_ai_auth_v1';
 let authConfig=null,authSession=null;
@@ -660,7 +653,7 @@ const at=k=>(A[LG]||A.en)[k]||A.en[k]||k;
 function getAuthSession(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch{return null}}
 function setAuthSession(v){authSession=v;try{v?localStorage.setItem(AUTH_KEY,JSON.stringify(v)):localStorage.removeItem(AUTH_KEY)}catch{}updateProfileButton()}
 function updateProfileButton(){const u=authSession?.user;$('#profile').textContent=u?(String(u.email||'Ö').trim()[0]||'Ö').toLocaleUpperCase(): '👤';$('#profile').title=u?.email||at('account')}
- function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();if(/^ömer$/i.test(name))name='Ömer Kerim';title.textContent=name?'Hoş Geldin '+name+'!':"Ömer AI'e Hoş Geldiniz";subtitle.textContent=name?'Bugün ne yapmak istersin, '+name+'? Ders, araştırma, kodlama ve daha fazlası burada.':'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'}
+ function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();title.textContent=name?'Hoş Geldin '+name+'!':"Ömer AI'e Hoş Geldiniz";subtitle.textContent=name?'Bugün ne yapmak istersin, '+name+'? Ders, araştırma, kodlama ve daha fazlası burada.':'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'}
 async function getAuthConfig(){if(authConfig)return authConfig;try{const r=await fetch('/api/auth/config');authConfig=await r.json()}catch{authConfig={configured:false}}return authConfig}
 async function authRequest(path,body){const cfg=await getAuthConfig();if(!cfg?.configured)throw new Error(at('setup'));const r=await fetch(cfg.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:cfg.anonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||'Account request failed');return d}
 async function accountDialog(){
@@ -681,7 +674,7 @@ async function accountDialog(){
  accountButtons([[at('cancel'),()=>$('#dg').style.display='none'],...(!authSession?[[at('guest'),()=>$('#dg').style.display='none']]:[])]);$('#dg').style.display='flex';trAll();
 }
 function accountButtons(btns){$('#dgs').innerHTML='';btns.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn&&fn()};$('#dgs').appendChild(b)})}
-async async function handlePasswordRecovery(){
+async function handlePasswordRecovery(){
  const hash=new URLSearchParams(location.hash.replace(/^#/,''));
  if(hash.get('type')!=='recovery'||!hash.get('access_token'))return;
  const token=hash.get('access_token');history.replaceState(null,'',location.pathname+location.search);
@@ -693,11 +686,10 @@ async async function handlePasswordRecovery(){
 $('#profile').onclick=accountDialog;
 handlePasswordRecovery().catch(()=>{});
 updateProfileButton();
-$('#menu').onclick=settings;
+$('#menu').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();settings()});
 $('#tone').onclick=()=>{S.tone=TONES[(TONES.indexOf(S.tone)+1)%TONES.length];save();render()};
 $('#memb').onclick=()=>S.mem.length?dlg('Hafıza','- '+S.mem.join('\n- '),[['Kapat'],['Hafızayı sil',()=>{S.mem=[];save();render()},1]]):dlg('Hafıza','Hafıza boş. Kaydetmek için mesaj kutusuna şunu yaz:\nhatırla: adım Ömer',[['Tamam',null,1]]);
 $('#go').onclick=send;$('#in').oninput=fit;
-document.addEventListener('click',e=>{const card=e.target.closest('[data-prompt]');if(!card)return;$('#in').value=card.dataset.prompt;fit();send();});
 $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
 $('#att').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image,u=URL.createObjectURL(f);
