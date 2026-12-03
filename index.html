@@ -160,6 +160,12 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
   <div id="wel"><div class="logo" id="wel-logo"></div>
    <h2><span>Ömer AI'e Hoş Geldiniz</span></h2>
    <p>Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.</p>
+   <div class="cards" aria-label="Başlangıç önerileri">
+    <button class="cd" type="button" data-prompt="Bugünkü derslerime çalışmam için bana yardımcı olur musun?"><h3><i>📚</i> Ders yardımı</h3><p>Konuları açıkla, örnek sorular çöz ve sınava hazırlanmama yardım et.</p></button>
+    <button class="cd" type="button" data-prompt="Bu konuyu güvenilir kaynaklarla araştırıp özetler misin?"><h3><i>🔎</i> Akıllı araştırma</h3><p>Güncel bilgileri araştır ve kaynakları göster.</p></button>
+    <button class="cd" type="button" data-prompt="Bana açıklamalı ve çalışan bir kod örneği hazırlar mısın?"><h3><i>💻</i> Kodlama</h3><p>Kod yaz, hataları bul ve adım adım açıkla.</p></button>
+    <button class="cd" type="button" data-prompt="Bir proje fikri bulmama ve bunu geliştirmeme yardım eder misin?"><h3><i>🛠️</i> Proje geliştirme</h3><p>Fikirleri planla ve uygulanabilir projelere dönüştür.</p></button>
+   </div>
 </div>
   <div id="msgs"></div>
  </div>
@@ -675,7 +681,7 @@ async function accountDialog(){
  accountButtons([[at('cancel'),()=>$('#dg').style.display='none'],...(!authSession?[[at('guest'),()=>$('#dg').style.display='none']]:[])]);$('#dg').style.display='flex';trAll();
 }
 function accountButtons(btns){$('#dgs').innerHTML='';btns.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{fn&&fn()};$('#dgs').appendChild(b)})}
-async function handlePasswordRecovery(){
+async async function handlePasswordRecovery(){
  const hash=new URLSearchParams(location.hash.replace(/^#/,''));
  if(hash.get('type')!=='recovery'||!hash.get('access_token'))return;
  const token=hash.get('access_token');history.replaceState(null,'',location.pathname+location.search);
@@ -691,6 +697,7 @@ $('#menu').onclick=settings;
 $('#tone').onclick=()=>{S.tone=TONES[(TONES.indexOf(S.tone)+1)%TONES.length];save();render()};
 $('#memb').onclick=()=>S.mem.length?dlg('Hafıza','- '+S.mem.join('\n- '),[['Kapat'],['Hafızayı sil',()=>{S.mem=[];save();render()},1]]):dlg('Hafıza','Hafıza boş. Kaydetmek için mesaj kutusuna şunu yaz:\nhatırla: adım Ömer',[['Tamam',null,1]]);
 $('#go').onclick=send;$('#in').oninput=fit;
+document.addEventListener('click',e=>{const card=e.target.closest('[data-prompt]');if(!card)return;$('#in').value=card.dataset.prompt;fit();send();});
 $('#in').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
 $('#att').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image,u=URL.createObjectURL(f);
