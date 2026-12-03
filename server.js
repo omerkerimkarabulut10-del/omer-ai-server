@@ -608,6 +608,14 @@ function bearer(req) {
   return h.startsWith('Bearer ') ? h.slice(7).trim() : '';
 }
 
+function emailSender() {
+  const match = EMAIL_FROM.match(/<([^>]+)>/);
+  const address = (match ? match[1] : EMAIL_FROM).trim();
+  return `Ömer AI <${address}>`;
+}
+const APP_PUBLIC_URL = (process.env.APP_PUBLIC_URL || 'https://omer-ai-server.onrender.com').replace(/\/$/, '');
+const APP_LOGO_URL = `${APP_PUBLIC_URL}/icon.svg`;
+
 const developerAlertCooldown = new Map();
 async function sendDeveloperProblemEmail(error, where = 'server') {
   if (!RESEND_API_KEY || !DEVELOPER_EMAIL || !EMAIL_FROM) return { skipped: true };
@@ -617,8 +625,8 @@ async function sendDeveloperProblemEmail(error, where = 'server') {
   if (now - (developerAlertCooldown.get(key) || 0) < 30 * 60 * 1000) return { throttled: true };
   developerAlertCooldown.set(key, now);
   const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'short' }).format(new Date());
-  const html = `<div style="font-family:Arial,sans-serif;color:#222"><h2>ÖMER AI — Hata bildirimi</h2><p><b>Bölüm:</b> ${where}</p><p><b>Hata:</b> ${raw}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Gizli anahtarlar ve sohbet içeriği bu bildirime eklenmez.</p></div>`;
-  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: EMAIL_FROM, to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Sunucu hata bildirimi', html }), signal: AbortSignal.timeout(15000) });
+  const html = `<div style="font-family:Arial,sans-serif;color:#222"><img src="${APP_LOGO_URL}" alt="Ömer AI" width="72" style="display:block;margin-bottom:16px"><h2>Ömer AI — Hata bildirimi</h2><p><b>Bölüm:</b> ${where}</p><p><b>Hata:</b> ${raw}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Gizli anahtarlar ve sohbet içeriği bu bildirime eklenmez.</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: emailSender(), to: [DEVELOPER_EMAIL], subject: 'ÖMER AI — Sunucu hata bildirimi', html }), signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`Hata bildirimi gönderilemedi (${r.status}).`);
   return { sent: true };
 }
@@ -627,7 +635,7 @@ async function sendDeveloperLoginEmail(user) {
   if (!RESEND_API_KEY || !DEVELOPER_EMAIL || !EMAIL_FROM) return { skipped: true };
   const displayEmail = String(user.email || 'E-posta bilgisi yok').replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
   const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'short' }).format(new Date());
-  const html = `<div style="font-family:Arial,sans-serif;color:#222"><h2>ÖMER AI — Kullanıcı girişi</h2><p>ÖMER AI'ye yeni bir kullanıcı giriş yaptı.</p><p><b>E-posta:</b> ${displayEmail}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Bu bildirimde sohbet içeriği veya parola bulunmaz.</p></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;color:#222"><img src="${APP_LOGO_URL}" alt="Ömer AI" width="72" style="display:block;margin-bottom:16px"><h2>Ömer AI — Kullanıcı girişi</h2><p>ÖMER AI'ye yeni bir kullanıcı giriş yaptı.</p><p><b>E-posta:</b> ${displayEmail}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Bu bildirimde sohbet içeriği veya parola bulunmaz.</p></div>`;
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -640,6 +648,29 @@ async function sendDeveloperLoginEmail(user) {
 }
 
 
+const developerSignupCooldown = new Map();
+async function sendDeveloperSignupEmail(user) {
+  if (!RESEND_API_KEY || !DEVELOPER_EMAIL || !EMAIL_FROM) return { skipped: true };
+  const userId = String(user.id || '');
+  if (!userId) throw new Error('Kullanıcı doğrulanamadı.');
+  if (developerSignupCooldown.has(userId)) return { throttled: true };
+  developerSignupCooldown.set(userId, Date.now());
+  const safe = value => String(value || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const displayEmail = safe(user.email || 'E-posta bilgisi yok');
+  const displayName = safe(user.user_metadata?.full_name || user.user_metadata?.name || 'İsim belirtilmedi');
+  const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'full', timeStyle: 'short' }).format(new Date());
+  const html = `<div style="font-family:Arial,sans-serif;color:#222;line-height:1.6"><img src="${APP_LOGO_URL}" alt="Ömer AI" width="88" style="display:block;margin-bottom:18px"><h2>Ömer AI — Yeni hesap oluşturuldu</h2><p>Uygulamada yeni bir hesap oluşturuldu.</p><p><b>Ad:</b> ${displayName}</p><p><b>E-posta:</b> ${displayEmail}</p><p><b>Zaman:</b> ${when} (Türkiye saati)</p><p>Bu bildirimde parola veya sohbet içeriği bulunmaz.</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: emailSender(), to: [DEVELOPER_EMAIL], subject: 'Ömer AI — Yeni hesap oluşturuldu', html }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { developerSignupCooldown.delete(userId); throw new Error(data.message || `Kayıt bildirimi gönderilemedi (${r.status}).`); }
+  return { sent: true };
+}
+
 const welcomeEmailCooldown = new Map();
 async function sendWelcomeEmail(user) {
   if (!RESEND_API_KEY || !EMAIL_FROM) return { skipped: true, reason: 'email-not-configured' };
@@ -651,7 +682,7 @@ async function sendWelcomeEmail(user) {
   }
   const email = String(user.email || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   if (!email) return { skipped: true, reason: 'email-missing' };
-  const html = `<div style="font-family:Arial,sans-serif;color:#222;line-height:1.6"><h2>ÖMER AI'ye hoş geldin!</h2><p>Hesabın başarıyla oluşturuldu.</p><p>ÖMER AI'yi ders, araştırma, kodlama ve projelerinde kullanabilirsin.</p><p>İyi çalışmalar!</p></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;color:#222;line-height:1.6"><img src="${APP_LOGO_URL}" alt="Ömer AI" width="88" style="display:block;margin-bottom:18px"><h2>Ömer AI'ye hoş geldin!</h2><p>Hesabın başarıyla oluşturuldu.</p><p>ÖMER AI'yi ders, araştırma, kodlama ve projelerinde kullanabilirsin.</p><p>İyi çalışmalar!</p></div>`;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -689,6 +720,19 @@ function createServer() {
       }
     }
 
+
+    if (u.pathname === '/api/auth/notify-signup' && req.method === 'POST') {
+      try {
+        const token = bearer(req);
+        if (!token) return send(res, 401, { error: 'Oturum bulunamadı.' });
+        const user = await supabaseGetUser(token);
+        const result = await sendDeveloperSignupEmail(user);
+        return send(res, 200, { ok: true, notification: result.skipped ? 'not-configured' : result.throttled ? 'already-sent' : 'sent' });
+      } catch (error) {
+        console.error('Yeni hesap bildirimi:', error.message);
+        return send(res, 502, { error: error.message || 'Kayıt bildirimi gönderilemedi.' });
+      }
+    }
 
     if (u.pathname === '/api/auth/welcome' && req.method === 'POST') {
       try {
