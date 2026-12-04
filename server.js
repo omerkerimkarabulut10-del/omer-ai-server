@@ -141,12 +141,12 @@ function isPureGreeting(text) {
 function classifyRequest(text) {
   const raw = String(text || '').trim();
   const t = raw.toLocaleLowerCase('tr-TR');
-  if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\\s]/i.test(raw)) {
+  if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\s]/i.test(raw)) {
     return { shouldSearch: false, kind: 'chat' };
   }
 
   if (SPORTS_RE.test(t) && FIXTURE_RE.test(t)) {
-    const explicitAcademy = /\\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\\b/i.test(t);
+    const explicitAcademy = /\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\b/i.test(t);
     const explicitFirstTeam = /(a takımı|a takım|senior|as takım|as kadro)/i.test(t);
     return {
       shouldSearch: true, kind: 'sports_fixtures',
@@ -541,7 +541,7 @@ function sys(mode, tone, memory, lang, plan, task) {
   const mem = normalizeMemory(memory);
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
 
-  prompt += `\\n\\nGENEL KALİTE STANDARDI — HER KONU İÇİN:
+  prompt += `\n\nGENEL KALİTE STANDARDI — HER KONU İÇİN:
 - Önce kullanıcının gerçek amacını anla; konuya göre uygun uzmanlık yaklaşımını seç. Tek bir alana takılı kalma.
 - Kalıcı ve temel bilgileri gereksiz web araması olmadan açıkla; güncel, değişebilir, tartışmalı veya doğrulanması istenen bilgileri web kaynaklarıyla kontrol et.
 - Araştırmada mümkün olduğunda birincil/resmî kaynakları tercih et; önemli iddiaları bağımsız kaynaklarla karşılaştır. Kaynağın yayın tarihi ile olayın tarihini karıştırma.
