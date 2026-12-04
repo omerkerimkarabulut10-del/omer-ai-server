@@ -141,16 +141,15 @@ function isPureGreeting(text) {
 function classifyRequest(text) {
   const raw = String(text || '').trim();
   const t = raw.toLocaleLowerCase('tr-TR');
-  if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\s]/i.test(raw)) {
+  if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\\s]/i.test(raw)) {
     return { shouldSearch: false, kind: 'chat' };
   }
 
   if (SPORTS_RE.test(t) && FIXTURE_RE.test(t)) {
-    const explicitAcademy = /\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\b/i.test(t);
+    const explicitAcademy = /\\b(u19|u18|u17|u16|u15|u14|u13|akademi|paf)\\b/i.test(t);
     const explicitFirstTeam = /(a takımı|a takım|senior|as takım|as kadro)/i.test(t);
     return {
-      shouldSearch: true,
-      kind: 'sports_fixtures',
+      shouldSearch: true, kind: 'sports_fixtures',
       squad: explicitAcademy ? 'academy' : 'first_team',
       explicitFirstTeam,
       askForSeveral: /(maçları|maclari|maç takvimi|fikstürü|fiksturunu|karşılaşmaları)/i.test(t),
@@ -167,11 +166,14 @@ function classifyRequest(text) {
     return { shouldSearch: true, kind: 'sports_general' };
   }
 
-  const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox)/i.test(raw) && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat)/i.test(raw);
-  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || FACT_LOOKUP_RE.test(t) || modernTechOrEntity;
+  const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox|samsung|realme|honor|windows|linux|ios)/i.test(raw)
+    && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat|güncelleme|hata|sorun)/i.test(raw);
+
+  const broadFactLookup = /(kimdir|kim bu|kimin|kurucusu|yazarı|yönetmeni|oyuncusu|başkanı|ceo.?su|ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
+
+  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || modernTechOrEntity;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
 }
-
 function getHorizonDays(text) {
   const t = String(text || '').toLocaleLowerCase('tr-TR');
   const weeks = t.match(/(?:önümüzdeki|gelecek|sonraki)\s+(\d+)\s+hafta/);
@@ -538,6 +540,18 @@ function findDirectMemoryAnswer(question, memory) {
 function sys(mode, tone, memory, lang, plan, task) {
   const mem = normalizeMemory(memory);
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
+
+  prompt += `\\n\\nGENEL KALİTE STANDARDI — HER KONU İÇİN:
+- Önce kullanıcının gerçek amacını anla; konuya göre uygun uzmanlık yaklaşımını seç. Tek bir alana takılı kalma.
+- Kalıcı ve temel bilgileri gereksiz web araması olmadan açıkla; güncel, değişebilir, tartışmalı veya doğrulanması istenen bilgileri web kaynaklarıyla kontrol et.
+- Araştırmada mümkün olduğunda birincil/resmî kaynakları tercih et; önemli iddiaları bağımsız kaynaklarla karşılaştır. Kaynağın yayın tarihi ile olayın tarihini karıştırma.
+- Kaynaklar çelişiyorsa bunu açıkça belirt; kanıt yetersizse kesin konuşma.
+- Matematik ve mantıkta işlemleri kontrol et; kodda güvenlik ve hata durumlarını düşün, çalıştırmadığın kodu test edilmiş gibi sunma.
+- Görsel, tablo ve dosyalarda yalnızca gerçekten görünen/okunabilen verileri kullan; belirsiz kısımları tahmin etme.
+- Yazma, çeviri, özetleme ve yaratıcı görevlerde istenen biçim ve tonu koru; gereksiz araştırma ekleme.
+- Basit soruya kısa, karmaşık işe kapsamlı ve düzenli cevap ver. Gereksiz uzatma yapma.
+- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
+- Her yanıttan önce tutarlılık, tarih, birim, isim ve hesap kontrolü yap. Bilmediğin ayrıntıyı uydurma.`;
   prompt += EXTRA[mode] || EXTRA.chat;
   if (LANGS[lang]) prompt += `\nYanıt dili: ${LANGS[lang]}.`;
   if (mem.length) prompt += `\n\nKALICI KULLANICI HAFIZASI — ÖNCELİKLİ BAĞLAM:
