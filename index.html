@@ -179,50 +179,23 @@ function applyLogo() {
 applyLogo();
 
 (function initPWA() {
-  const iconUrl = LOGO_URL;
-  const img = new Image();
-  img.onload = () => {
-    const makeIcon = size => {
-      const c = document.createElement('canvas');
-      c.width = c.height = size;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#05050f';
-      ctx.fillRect(0, 0, size, size);
-      const pad = Math.round(size * 0.08);
-      ctx.drawImage(img, pad, pad, size - pad * 2, size - pad * 2);
-      return c.toDataURL('image/png');
-    };
-    const icon192 = makeIcon(192);
-    const icon512 = makeIcon(512);
-    document.getElementById('pwa-icon').href = icon192;
-    document.getElementById('pwa-apple-icon').href = icon192;
-    const manifest = {
-      name: 'Ömer AI', short_name: 'ÖMER AI',
-      description: 'Yapay Zekâ & Stüdyo',
-      start_url: './', scope: './', display: 'standalone',
-      orientation: 'any', background_color: '#05050f', theme_color: '#05050f',
-      icons: [
-        { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' }
-      ]
-    };
-    const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-    document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
-  };
-  img.onerror = () => console.error('icon.svg yüklenemedi:', iconUrl);
-  img.src = iconUrl;
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    const swCode = `
-      const CACHE = 'omer-ai-v7';
-      self.addEventListener('install', e => self.skipWaiting());
-      self.addEventListener('activate', e => e.waitUntil(clients.claim()));
-      self.addEventListener('fetch', e => {
-        if (e.request.method !== 'GET') return;
-        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-      });
-    `;
-    const swUrl = URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }));
-    navigator.serviceWorker.register(swUrl).catch(() => {});
+  // Sabit dosya yolları kullan: Blob URL manifest/service worker desteği
+  // tarayıcılar arasında tutarlı değildir.
+  const iconUrl = '/icon.svg';
+  const manifestLink = document.getElementById('pwa-manifest');
+  const iconLink = document.getElementById('pwa-icon');
+  const appleIconLink = document.getElementById('pwa-apple-icon');
+  if (manifestLink) manifestLink.href = '/manifest.json';
+  if (iconLink) iconLink.href = iconUrl;
+  if (appleIconLink) appleIconLink.href = iconUrl;
+
+  // Service worker yalnızca gerçek bir HTTPS/localhost kök yolundan kaydedilir.
+  // Önbellek müdahalesi yapılmaz; eski/bozuk önbellekler uygulamayı kilitlemesin.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .catch(error => console.warn('PWA servis çalışanı kaydedilemedi:', error));
+    }, { once: true });
   }
 })();
 
