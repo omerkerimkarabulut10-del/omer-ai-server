@@ -506,7 +506,9 @@ function classifyTask(text, hasImage = false) {
 
 function chooseModel({ hasImage, text }) {
   const task = classifyTask(text, hasImage);
-  return task === 'vision' || task === 'reasoning' ? REASONING_MODEL : MODEL;
+  if (task === 'vision') return VISION_MODEL;
+  if (task === 'reasoning') return REASONING_MODEL;
+  return MODEL;
 }
 
 function normalizeMemory(memory) {
