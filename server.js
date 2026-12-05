@@ -269,7 +269,7 @@ function normText(value) {
 }
 
 // Kaynak sayfalarını gerçek Chromium tarayıcısında açıp metinlerini okur.
-// Yandex arama sonuçları Chromium tarayıcısında açılır ve gerçek sonuç bağlantıları okunur.
+// Bing RSS ve DuckDuckGo HTML üzerinden doğrudan web araması yapılır.
 function isPrivateAddress(address) {
   if (!net.isIP(address)) return false;
   if (address.includes(':')) {
@@ -293,87 +293,6 @@ async function isSafePublicUrl(value) {
     const records = await dns.lookup(host, { all: true, verbatim: true });
     return records.length > 0 && records.every(x => !isPrivateAddress(x.address));
   } catch (_) { return false; }
-}
-
-
-// Render üzerinde tek Chromium süreci kullanılır; her istekte yeniden başlatılmaz.
-let sharedBrowser = null;
-let browserLaunchPromise = null;
-
-function getChromiumConfig() {
-  const imported = require('@sparticuz/chromium');
-  const chromium = imported?.default || imported?.Chromium || imported;
-  const executablePath = typeof chromium?.executablePath === 'function'
-  ? chromium.executablePath.bind(chromium)
-    : typeof imported?.executablePath === 'function'
-      ? imported.executablePath.bind(imported)
-      : typeof chromium?.executablePath === 'string'
-        ? async () => chromium.executablePath
-        : null;
-  if (!executablePath) throw new Error('Chromium executablePath bulunamadı.');
-  return { args: chromium?.args || imported?.args || [], defaultViewport: chromium?.defaultViewport || imported?.defaultViewport, executablePath };
-}
-
-async function launchBrowser() {
-  if (sharedBrowser) {
-    try {
-      if (typeof sharedBrowser.pages === 'function' && typeof sharedBrowser.newPage === 'function') {
-        await sharedBrowser.pages();
-        return sharedBrowser;
-      }
-    } catch (_) {}
-    sharedBrowser = null;
-  }
-  if (browserLaunchPromise) return browserLaunchPromise;
-  browserLaunchPromise = (async () => {
-    const chromium = getChromiumConfig();
-    const puppeteer = require('puppeteer-core');
-    const browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport || { width: 1365, height: 900 },
-      executablePath: await chromium.executablePath(),
-      headless: true
-    });
-    sharedBrowser = browser;
-    browser.on('disconnected', () => { if (sharedBrowser === browser) sharedBrowser = null; });
-    return browser;
-  })().finally(() => { browserLaunchPromise = null; });
-  return browserLaunchPromise;
-}
-
-async function readSourcesInBrowser(sources) {
-  if (!Array.isArray(sources) || !sources.length) return [];
-  let browser;
-  try {
-    browser = await launchBrowser();
-    const selected = sources.slice(0, 4);
-    return (await Promise.all(selected.map(async source => {
-      if (!source?.url || !(await isSafePublicUrl(source.url))) return null;
-      let page;
-      try {
-        page = await browser.newPage();
-        await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36');
-        await page.setRequestInterception(true);
-        page.on('request', async request => {
-          if (['image', 'media', 'font'].includes(request.resourceType())) return request.abort().catch(() => {});
-          if (request.isNavigationRequest() && !(await isSafePublicUrl(request.url()))) return request.abort().catch(() => {});
-          return request.continue().catch(() => {});
-        });
-        await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 3600 });
-        const content = await page.evaluate(() => {
-          for (const el of document.querySelectorAll('script,style,noscript,svg,nav,footer,header,aside,[role="navigation"],[aria-hidden="true"]')) el.remove();
-          return (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6500);
-        });
-        return content && content.length > 100 ? { title: String(source.title || '').slice(0, 200), url: source.url, text: content } : null;
-      } catch (error) {
-        console.warn('Kaynak sayfası okunamadı:', source.url, error.message);
-        return null;
-      } finally { if (page) await page.close().catch(() => {}); }
-    }))).filter(Boolean);
-  } catch (error) {
-    console.warn('Kaynak okuyucu hatası:', error.message);
-    return [];
-  }
 }
 
 
@@ -789,7 +708,7 @@ function createServer() {
             searchSuggestions = Array.isArray(result.searchQueries) ? result.searchQueries : [];
             searchErrors = Array.isArray(result.errors) ? result.errors : [];
           } catch (error) {
-            searchErrors = [error.message || 'Yandex araması başarısız.'];
+            searchErrors = [error.message || 'Web araması başarısız.'];
             console.warn('Hızlı web araştırma hatası:', error.message);
           }
         }
@@ -930,7 +849,7 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Arama motoru: Yandex Search (Chromium)');
+    console.log('Arama motorları: Bing RSS + DuckDuckGo HTML');
   });
 }
 
