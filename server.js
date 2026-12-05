@@ -374,56 +374,68 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const searchYahoo = q => htmlSearch('https://search.yahoo.com/search?p=', q, 'Yahoo');
   const searchBrave = q => htmlSearch('https://search.brave.com/search?q=', q, 'Brave');
 
-  // Önce tek, doğrudan sorgu; sonuç azsa bir alternatif sorgu daha. Aynı soruda sekiz isteği birden açma.
+  // Sonuç sayısına değil, soruyla gerçek eşleşmeye göre sorguları sürdür.
   const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchMojeek, searchYahoo, searchBrave];
+  const stopWords = new Set(['kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','hakkında','hakkinda','güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar','güvenilir','guvenilir','the','and','for','with','from','what','who']);
+  const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/).filter(x => x.length >= 3 && !stopWords.has(x)))];
+  const relevance = item => {
+    const title = normText(item.title);
+    const snippet = normText(item.snippet);
+    let score = 0;
+    let matches = 0;
+    for (const term of questionTerms) {
+      if (title.includes(term)) { score += 5; matches++; }
+      else if (snippet.includes(term)) { score += 2; matches++; }
+    }
+    const host = normText(item.url);
+    if (/\\.(gov|edu)(\\.|$)/i.test(host)) score += 2;
+    if (sports && (/tff\\.org/i.test(host) || /\\.(org|com)\\.tr/i.test(host))) score += 2;
+    return { score, matches };
+  };
   let collected = [];
   let providerErrors = [];
-  for (const q of queries.slice(0, 2)) {
+  for (const q of queries) {
     const settled = await Promise.allSettled(providers.map(search => search(q)));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
     collected = [...collected, ...batch];
-    providerErrors = settled.filter(x => x.status === 'rejected')
-      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 10);
+    providerErrors = [...providerErrors, ...settled.filter(x => x.status === 'rejected')
+      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.'))].slice(0, 12);
     console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
       name: ['Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Mojeek', 'Yahoo', 'Brave'][i],
       ok: x.status === 'fulfilled',
       count: x.status === 'fulfilled' ? x.value.length : 0
     }))));
-    if (collected.length >= 3) break;
+    const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
+    if (relevantCount >= 6) break;
   }
   const unique = new Map();
   const sports = plan?.kind === 'sports_fixtures';
   const teamNeedle = normText(plan?.team || '');
-  const blockedHosts = /(^|\.)(microsoft\.com|account\.microsoft\.com|myaccount\.microsoft\.com|m365\.cloud\.microsoft|apps\.microsoft\.com|duckduckgo\.com|bing\.com|google\.com)$/i;
+  const blockedHosts = /(^|\\.)(microsoft\\.com|account\\.microsoft\\.com|myaccount\\.microsoft\\.com|m365\\.cloud\\.microsoft|apps\\.microsoft\\.com|duckduckgo\\.com|bing\\.com|google\\.com)$/i;
 
   for (const item of collected) {
     try {
       const u = new URL(item.url);
-      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      const host = u.hostname.toLowerCase().replace(/^www\\./, '');
       if (blockedHosts.test(host) || !(await isSafePublicUrl(item.url))) continue;
-      const title = normText(item.title);
-      const snippet = normText(item.snippet);
-      const text = title + ' ' + snippet + ' ' + normText(host);
-      let score = 0;
+      const match = relevance(item);
+      let score = match.score;
       if (sports) {
         if (host === 'tff.org' || host.endsWith('.tff.org')) score += 14;
-        if (/(fikstur|super lig|mac program|fenerbahce|fixture|fixtures|puan cetveli)/i.test(text)) score += 5;
-        if (teamNeedle && text.includes(teamNeedle)) score += 5;
-        if (/(linkedin|zhihu|microsoft|stackoverflow|answers\.com)/i.test(text)) score -= 20;
-        if (/(mac|maç|fixture|fixtures|puan cetveli)/i.test(text)) score += 3;
-      } else {
-        if (title.length > 15) score += 1;
-        if (snippet.length > 40) score += 2;
+        if (/(fikstur|super lig|mac program|fenerbahce|fixture|fixtures|puan cetveli)/i.test(normText(item.title + ' ' + item.snippet))) score += 3;
+        if (teamNeedle && normText(item.title + ' ' + item.snippet).includes(teamNeedle)) score += 5;
       }
+      // Genel araştırmada ilgisiz başlıkları yalnızca uzun oldukları için kaynak kabul etme.
+      if (questionTerms.length && match.matches === 0) continue;
       const key = u.origin + u.pathname;
       const previous = unique.get(key);
-      if (!previous || score > previous.score) unique.set(key, { ...item, score });
+      if (!previous || score > previous.score) unique.set(key, { ...item, score, relevanceMatches: match.matches });
     } catch (_) {}
   }
 
   const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, MAX_SEARCH_RESULTS);
   if (!items.length || (sports && !items.some(x => x.score >= 8))) {
-    throw new Error('Arama motorları kullanılabilir ve konuya uygun sonuç döndürmedi. ' + providerErrors.join(' | '));
+    throw new Error('Arama motorları soruyla eşleşen, kullanılabilir kaynak bulamadı. ' + providerErrors.join(' | '));
   }
 
   // Sonuç başlıklarıyla yetinme: en iyi sayfaları aç ve metinlerini de oku.
@@ -460,23 +472,37 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     }
   };
 
-  const enriched = await Promise.all(items.slice(0, 5).map(readPage));
+  const opened = await Promise.all(items.slice(0, 7).map(readPage));
+  const enriched = opened.map(item => {
+    const body = normText(item.pageText || '');
+    const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
+    const titleMatches = relevance(item).matches;
+    return { ...item, bodyMatches, verifiedRelevance: bodyMatches > 0 || titleMatches > 0 };
+  }).filter(item => item.verifiedRelevance)
+    .sort((a, b) => (b.bodyMatches * 3 + b.score) - (a.bodyMatches * 3 + a.score))
+    .slice(0, 5);
+  if (!enriched.length) {
+    throw new Error('Bulunan sayfalar soruyla ilgili içerik doğrulaması sağlayamadı.');
+  }
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave (API anahtarı yok)',
-    'Konuya göre sıralanmış sonuçlar:',
+    'Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave (ücretsiz açık arama uçları)',
+    'DOĞRULAMA KURALI: Başlık/özet eşleşmesi tek başına iddiaları doğrulamaz. Sayfa içeriği okunmuş kaynakları önceliklendir. Okunamayan sayfadan tarih, sayı, görev veya güncel durum çıkarma. Birbiriyle çelişen bilgiler varsa çelişkiyi açıkça belirt.',
+    'Soruyla eşleşen kaynaklar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
       '\nArama özeti: ' + (x.snippet || 'Arama motoru özet vermedi.') +
-      '\nAçılan sayfa içeriği: ' + (x.pageText || 'Sayfa içeriği otomatik okunamadı; yalnızca arama sonucu mevcut.')
+      '\nSayfa okundu: ' + (x.pageRead ? 'Evet' : 'Hayır') +
+      '\nİlgililik eşleşmesi: ' + x.bodyMatches +
+      '\nAçılan sayfa içeriği: ' + (x.pageRead ? x.pageText : 'Sayfa içeriği okunamadı; bu kaynağı kesin bilgi için kullanma.')
     )
   ].join('\n\n');
 
   const value = {
     research,
-    sources: enriched.map(({ title, url, snippet, provider, pageRead }) => ({
-      title, url, snippet: snippet || '', provider, pageRead
+    sources: enriched.map(({ title, url, snippet, provider, pageRead, bodyMatches }) => ({
+      title, url, snippet: snippet || '', provider, pageRead, relevant: true, bodyMatches
     })),
     model: 'Bing + DuckDuckGo',
     errors: providerErrors,
