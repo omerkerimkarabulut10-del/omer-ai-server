@@ -25,7 +25,7 @@ const DEVELOPER_EMAIL = process.env.DEVELOPER_EMAIL || '';
 const EMAIL_FROM = process.env.EMAIL_FROM || '';
 const MAX_SEARCH_QUERIES = 3;
 const MAX_SEARCH_RESULTS = 9;
-const SEARCH_BUDGET_MS = 20000;
+const SEARCH_BUDGET_MS = 12000;
 const SEARCH_CACHE_TTL_MS = 45_000;
 const searchCache = new Map();
 
