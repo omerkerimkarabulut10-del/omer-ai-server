@@ -139,6 +139,9 @@ function isPureGreeting(text) {
 function classifyRequest(text) {
   const raw = String(text || '').trim();
   const t = raw.toLocaleLowerCase('tr-TR');
+  if (/(hava durumu|hava nasıl|hava nasil|kaç derece|sicaklik|sıcaklık|yağmur yağacak mı|kar yağacak mı|weather forecast)/i.test(t)) {
+    return { shouldSearch: true, kind: 'weather_forecast' };
+  }
   if (!raw || isPureGreeting(raw) || /^(hatırla|remember)[:,\s]/i.test(raw)) {
     return { shouldSearch: false, kind: 'chat' };
   }
@@ -266,6 +269,98 @@ function makeSearchPlan(text, intent = classifyRequest(text), now = new Date()) 
 }
 function normText(value) {
   return String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Hava durumu: Open-Meteo ücretsizdir, API anahtarı/kota anahtarı gerektirmez.
+const TURKISH_MONTHS = {
+  'ocak':1,'şubat':2,'subat':2,'mart':3,'nisan':4,'mayıs':5,'mayis':5,'haziran':6,
+  'temmuz':7,'ağustos':8,'agustos':8,'eylül':9,'eylul':9,'ekim':10,'kasım':11,'kasim':11,'aralık':12,'aralik':12
+};
+function weatherLocationFromQuestion(question) {
+  let value = String(question || '').replace(/[’']/g, ' ');
+  value = value.replace(/\\b\\d{1,2}[.\\-/]\\d{1,2}([.\\-/]\\d{2,4})?\\b/g, ' ');
+  value = value.replace(/\\b\\d{1,2}\\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\\s+\\d{4})?\\b/gi, ' ');
+  value = value.replace(/\\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\\b/gi, ' ');
+  value = value.replace(/\\b(istanbul|ankara|izmir|bursa|antalya|adana|konya|trabzon|rize|samsun|eskişehir|eskisehir|gaziantep|diyarbakır|diyarbakir|kayseri|mersin|muğla|mugla|tekirdağ|tekirdag|edirne|erzurum|van|malatya|şanlıurfa|sanliurfa|kocaeli|sakarya|bolu|zonguldak|ordu|giresun|artvin|kastamonu|çanakkale|canakkale|balıkesir|balikesir)(['’]?(da|de|ta|te))?\\b/gi, '$1');
+  value = value.replace(/\\s+/g, ' ').trim().replace(/^[,\\s]+|[,\\s]+$/g, '');
+  return value;
+}
+function weatherTargetDate(question, now = new Date()) {
+  const today = localDateParts(now).iso;
+  const t = normText(question);
+  if (/\\b(öbür gün|obur gun)\\b/.test(t)) return addDaysISO(today, 2);
+  if (/\\b(yarın|yarin)\\b/.test(t)) return addDaysISO(today, 1);
+  const numeric = String(question || '').match(/\\b(\\d{1,2})[.\\-/](\\d{1,2})(?:[.\\-/](\\d{2,4}))?\\b/);
+  if (numeric) {
+    const year = numeric[3] ? (Number(numeric[3]) < 100 ? 2000 + Number(numeric[3]) : Number(numeric[3])) : localDateParts(now).year;
+    return year + '-' + String(Number(numeric[2])).padStart(2,'0') + '-' + String(Number(numeric[1])).padStart(2,'0');
+  }
+  const named = String(question || '').match(/\\b(\\d{1,2})\\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\\s+(\\d{4}))?\\b/i);
+  if (named) {
+    const month = TURKISH_MONTHS[normText(named[2])];
+    const year = Number(named[3] || localDateParts(now).year);
+    return year + '-' + String(month).padStart(2,'0') + '-' + String(Number(named[1])).padStart(2,'0');
+  }
+  return today;
+}
+function weatherDescription(code) {
+  if (code === 0) return 'Açık';
+  if ([1,2,3].includes(code)) return 'Az bulutlu / parçalı bulutlu';
+  if ([45,48].includes(code)) return 'Sisli';
+  if ([51,53,55,56,57].includes(code)) return 'Çisenti';
+  if ([61,63,65,66,67].includes(code)) return 'Yağmurlu';
+  if ([71,73,75,77].includes(code)) return 'Kar yağışlı';
+  if ([80,81,82].includes(code)) return 'Sağanak yağışlı';
+  if ([85,86].includes(code)) return 'Kar sağanağı';
+  if ([95,96,99].includes(code)) return 'Gök gürültülü fırtına';
+  return 'Durum bilgisi yok';
+}
+async function getWeatherForecast(question, now = new Date()) {
+  const location = weatherLocationFromQuestion(question);
+  if (!location) return { error: 'Hangi şehir veya ilçe için hava durumunu öğrenmek istiyorsun?' };
+  const geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(location) + '&count=5&language=tr&format=json';
+  const geoResponse = await fetch(geoUrl, { headers: { 'User-Agent': 'OmerAI/1.0' }, signal: AbortSignal.timeout(10000) });
+  if (!geoResponse.ok) throw new Error('Hava durumu konum servisi HTTP ' + geoResponse.status);
+  const geo = await geoResponse.json();
+  const places = geo.results || [];
+  const place = places.find(x => x.country_code === 'TR') || places[0];
+  if (!place) return { error: 'Bu şehir veya ilçe için konum bulunamadı. Şehir adını kontrol eder misin?' };
+  const date = weatherTargetDate(question, now);
+  const today = localDateParts(now).iso;
+  const maxDate = addDaysISO(today, 15);
+  if (date < today || date > maxDate) return { error: 'Bu tarih için güvenilir tahmin aralığı dışında kalıyor. En fazla 16 günlük tahmin sunabiliyorum.' };
+  const params = new URLSearchParams({
+    latitude: String(place.latitude), longitude: String(place.longitude), daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max',
+    timezone: 'auto', start_date: date, end_date: date
+  });
+  const forecastUrl = 'https://api.open-meteo.com/v1/forecast?' + params.toString();
+  const forecastResponse = await fetch(forecastUrl, { headers: { 'User-Agent': 'OmerAI/1.0' }, signal: AbortSignal.timeout(12000) });
+  if (!forecastResponse.ok) throw new Error('Hava tahmini servisi HTTP ' + forecastResponse.status);
+  const forecast = await forecastResponse.json();
+  const daily = forecast.daily || {};
+  if (!daily.time || !daily.time.length) return { error: 'Bu tarih için tahmin verisi henüz bulunmuyor.' };
+  const fmt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+  const day = i => Array.isArray(daily[i]) ? daily[i][0] : null;
+  const dateLabel = fmt.format(new Date(date + 'T12:00:00Z'));
+  const probability = day('precipitation_probability_max');
+  const rain = day('precipitation_sum');
+  const wind = day('wind_speed_10m_max');
+  const answer = locationLabel(place) + ' için ' + dateLabel + ' hava tahmini: ' +
+    weatherDescription(day('weather_code')) + '. En yüksek sıcaklık ' + day('temperature_2m_max') +
+    '°C, en düşük sıcaklık ' + day('temperature_2m_min') + '°C.' +
+    (probability != null ? ' Yağış olasılığı en fazla %' + probability + '.' : '') +
+    (rain != null ? ' Beklenen yağış ' + rain + ' mm.' : '') +
+    (wind != null ? ' En yüksek rüzgâr hızı ' + wind + ' km/sa.' : '') +
+    ' Bu bir tahmindir; saatlik koşullar değişebilir.';
+  return {
+    text: answer,
+    place,
+    date,
+    source: { title: 'Open-Meteo hava tahmini', url: forecastUrl, snippet: 'Open-Meteo hava tahmin verisi' }
+  };
+}
+function locationLabel(place) {
+  return [place.name, place.admin1, place.country].filter(Boolean).join(', ');
 }
 
 // Ücretsiz açık web araması: Bing RSS ve DuckDuckGo HTML; bulunan kaynak sayfaları da okunur.
@@ -853,6 +948,32 @@ function createServer() {
         let sources = [];
         let searchSuggestions = [];
         let searchErrors = [];
+
+        // Hava tahminini arama motorlarına ve sohbet modelinin tahminine bırakma.
+        if (webEnabled && !hasImage && intent.kind === 'weather_forecast') {
+          try {
+            const weather = await getWeatherForecast(interpretedText);
+            if (weather.error) {
+              return send(res, 200, { text: weather.error, sources: [], model: 'ÖMER AI Hava Durumu', task: 'weather', webSearch: { attempted: true, provider: 'Open-Meteo', resultCount: 0 } });
+            }
+            return send(res, 200, {
+              text: weather.text,
+              sources: [weather.source],
+              model: 'Open-Meteo',
+              task: 'weather',
+              webSearch: { attempted: true, provider: 'Open-Meteo', resultCount: 1, date: weather.date, location: locationLabel(weather.place) }
+            });
+          } catch (weatherError) {
+            console.error('Open-Meteo hava durumu hatası:', weatherError.message);
+            return send(res, 200, {
+              text: 'Hava tahmini servisine şu anda ulaşılamıyor. Biraz sonra tekrar deneyebilirsin; tahmin uydurmayacağım.',
+              sources: [],
+              model: 'ÖMER AI Hava Durumu',
+              task: 'weather',
+              webSearch: { attempted: true, provider: 'Open-Meteo', error: weatherError.message }
+            });
+          }
+        }
 
         if (searchDecision) {
           try {
