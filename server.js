@@ -397,14 +397,17 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
     'Google Search kullanarak aşağıdaki kullanıcı sorusunu araştır.',
     'Yanıtı Türkçe hazırla. Sorunun alanı ne olursa olsun konuyla ilgili güvenilir ve mümkün olduğunca birincil kaynakları ara.',
     'Güncel bilgi gerekiyorsa en yeni bilgiyi bul; tarihleri açık yaz. Önemli iddiaları birden fazla kaynakla çapraz kontrol et.',
-    'Sadece arama sonuçlarının desteklediği bilgileri kullan; kaynaklarda olmayan ayrıntıları uydurma.',
+    'Önce resmî/kurumsal birincil kaynakları ara; sonra mümkünse birbirinden bağımsız güvenilir yayınlarla doğrula. Arama sonuçlarında tarihleri ve hangi döneme ait olduklarını kontrol et.',
+    plan?.queries?.length ? 'Araştırma planındaki sorgu yönlerini Google Search ile değerlendir; uygun olanları kullan, gereksiz olanları atla: ' + plan.queries.join(' | ') : '',
+    'Sadece arama sonuçlarının desteklediği bilgileri kullan; kaynaklarda olmayan ayrıntıları uydurma. Kaynak bulamadığın iddiayı kesin bilgi gibi sunma.',
     'Soru güncel veya değişebilir bilgi gerektiriyorsa araştır; kalıcı temel bilgilerde gereksiz arama yapma.',
     plan?.kind === 'sports_fixtures' ? 'Spor fikstürü bağlamı: ' + JSON.stringify({ team: plan.team, today: plan.today, end: plan.end, squad: plan.squad }) : '',
     'Kullanıcı sorusu: ' + question
   ].filter(Boolean).join('\n');
 
   console.info('[GOOGLE_GROUNDING] request_start model=' + model);
-  const timeout = Math.max(5000, Number(process.env.GEMINI_SEARCH_TIMEOUT_MS || 30000));
+  const configuredTimeout = Number(process.env.GEMINI_SEARCH_TIMEOUT_MS || timeoutMs || 30000);
+  const timeout = Math.max(5000, Math.min(60000, Number.isFinite(configuredTimeout) ? configuredTimeout : 30000));
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'POST',
     headers: {
@@ -820,6 +823,7 @@ function createServer() {
         const plan = searchDecision ? makeSearchPlan(interpretedText, intent) : null;
         let researchText = '';
         let sources = [];
+        let googleSuggestions = [];
         let searchErrors = [];
 
         if (searchDecision) {
@@ -827,6 +831,7 @@ function createServer() {
             const result = await googleSearchResearch(interpretedText, plan, SEARCH_BUDGET_MS);
             researchText = result.research;
             sources = result.sources;
+            googleSuggestions = Array.isArray(result.searchQueries) ? result.searchQueries : [];
             searchErrors = Array.isArray(result.errors) ? result.errors : [];
           } catch (error) {
             searchErrors = [error.message || 'Google hızlı araması başarısız.'];
@@ -928,6 +933,7 @@ function createServer() {
           webSearch: {
             attempted: searchDecision,
             resultCount: sources.length,
+            googleSuggestions,
             error: (!researchText && searchErrors.length) ? searchErrors.join(' | ') : null,
             partialErrors: sources.length ? searchErrors : [],
             query: plan?.queries || null,
