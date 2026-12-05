@@ -464,7 +464,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Bing RSS + DuckDuckGo HTML (API anahtarı yok)',
+    'Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave (API anahtarı yok)',
     'Konuya göre sıralanmış sonuçlar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
@@ -785,8 +785,8 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Bing RSS + DuckDuckGo HTML',
-        searchMode: 'parallel direct search + 120s cache',
+        searchProvider: 'Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
+        searchMode: 'multi-provider fallback + 120s cache',
         webSearchConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
     }
