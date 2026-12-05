@@ -23,7 +23,7 @@ const DEVELOPER_EMAIL = process.env.DEVELOPER_EMAIL || '';
 const EMAIL_FROM = process.env.EMAIL_FROM || '';
 const MAX_SEARCH_QUERIES = 4;
 const MAX_SEARCH_RESULTS = 9;
-const SEARCH_BUDGET_MS = 4000;
+const SEARCH_BUDGET_MS = 16000;
 const SEARCH_CACHE_TTL_MS = 120_000;
 const searchCache = new Map();
 
@@ -268,8 +268,7 @@ function normText(value) {
   return String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-// Kaynak sayfalarını gerçek Chromium tarayıcısında açıp metinlerini okur.
-// Bing RSS ve DuckDuckGo HTML üzerinden doğrudan web araması yapılır.
+// Açık web araması: Google, Bing ve DuckDuckGo; bulunan kaynak sayfaları da okunur.
 function isPrivateAddress(address) {
   if (!net.isIP(address)) return false;
   if (address.includes(':')) {
@@ -299,21 +298,25 @@ async function isSafePublicUrl(value) {
 async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS) {
   const cacheKey = cleanSearchText(question).toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 120000) return { ...cached.value, cached: true };
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) return { ...cached.value, cached: true };
 
-  const queries = [...new Set((plan?.queries || [question]).map(cleanSearchText).filter(Boolean))].slice(0, 4);
-  const timeout = Math.max(3000, Math.min(6000, Number(timeoutMs) || 5000));
+  const queries = [...new Set((plan?.queries || [question]).map(cleanSearchText).filter(Boolean))].slice(0, MAX_SEARCH_QUERIES);
+  const timeout = Math.max(5000, Math.min(10000, Number(timeoutMs) || SEARCH_BUDGET_MS));
   const headers = {
-    'User-Agent': 'Mozilla/5.0 (compatible; OmerAI/1.0; +https://omer-ai-server.onrender.com)',
-    'Accept': 'text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8'
+    'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/rss+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.7'
   };
-  const decode = (value) => String(value || '')
+
+  const decode = value => String(value || '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-  const searchBing = async (q) => {
+  const searchBing = async q => {
     const response = await fetch('https://www.bing.com/search?format=rss&q=' + encodeURIComponent(q), {
       headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
     });
@@ -328,11 +331,11 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         provider: 'Bing'
       };
     }).filter(x => x.title && x.url && /^https?:\/\//i.test(x.url));
-    if (!items.length) throw new Error('Bing sonuç döndürmedi.');
+    if (!items.length) throw new Error('Bing kullanılabilir sonuç döndürmedi.');
     return items;
   };
 
-  const searchDuckDuckGo = async (q) => {
+  const searchDuckDuckGo = async q => {
     const response = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
       headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
     });
@@ -347,17 +350,49 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       } catch (_) {}
       return { title: decode(match[2]), url, snippet: '', provider: 'DuckDuckGo' };
     }).filter(x => x.title && /^https?:\/\//i.test(x.url));
-    if (!items.length) throw new Error('DuckDuckGo sonuç döndürmedi.');
+    if (!items.length) throw new Error('DuckDuckGo kullanılabilir sonuç döndürmedi.');
     return items;
   };
 
-  const sports = plan?.kind === 'sports_fixtures';
-  const blockedHosts = /(^|\.)((microsoft|account\.microsoft|myaccount\.microsoft|m365\.cloud\.microsoft|apps\.microsoft)\.com|duckduckgo\.com|bing\.com)$/i;
-  const teamNeedle = normText(plan?.team || '');
-  const allTasks = queries.flatMap(q => [searchBing(q), searchDuckDuckGo(q)]);
+  const searchGoogle = async q => {
+    const response = await fetch('https://www.google.com/search?hl=tr&num=10&q=' + encodeURIComponent(q), {
+      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
+    });
+    if (!response.ok) throw new Error('Google HTTP ' + response.status);
+    const html = await response.text();
+    const items = [];
+    for (const match of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+      let url = decode(match[1]);
+      try {
+        if (url.startsWith('/url?')) {
+          const wrapped = new URL(url, 'https://www.google.com');
+          url = wrapped.searchParams.get('q') || wrapped.searchParams.get('url') || '';
+        }
+        url = decode(url);
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (!['http:', 'https:'].includes(parsed.protocol) ||
+            /(^|\.)google\.(com|com\.tr|co\.uk|de|fr)$/.test(host) ||
+            host.endsWith('googleusercontent.com') || host.endsWith('gstatic.com')) continue;
+        const title = decode(match[2]);
+        if (title.length < 8) continue;
+        items.push({ title, url, snippet: '', provider: 'Google' });
+      } catch (_) {}
+    }
+    const unique = [...new Map(items.map(x => [x.url, x])).values()];
+    if (!unique.length) throw new Error('Google sonuçları engellendi veya ayrıştırılamadı.');
+    return unique.slice(0, 10);
+  };
+
+  // Herkese açık arama sayfaları kullanılır; ücretli API anahtarı veya kota hesabı gerekmez.
+  const allTasks = queries.flatMap(q => [searchGoogle(q), searchBing(q), searchDuckDuckGo(q)]);
   const settled = await Promise.allSettled(allTasks);
   const collected = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
+  const providerErrors = settled.filter(x => x.status === 'rejected').map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 6);
   const unique = new Map();
+  const sports = plan?.kind === 'sports_fixtures';
+  const teamNeedle = normText(plan?.team || '');
+  const blockedHosts = /(^|\.)(microsoft\.com|account\.microsoft\.com|myaccount\.microsoft\.com|m365\.cloud\.microsoft|apps\.microsoft\.com|duckduckgo\.com|bing\.com|google\.com)$/i;
 
   for (const item of collected) {
     try {
@@ -370,7 +405,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       let score = 0;
       if (sports) {
         if (host === 'tff.org' || host.endsWith('.tff.org')) score += 14;
-        if (/(fikstur|fikstür|super lig|süper lig|mac program|maç program|fenerbahce|fenerbahçe)/i.test(text)) score += 5;
+        if (/(fikstur|super lig|mac program|fenerbahce|fixture|fixtures|puan cetveli)/i.test(text)) score += 5;
         if (teamNeedle && text.includes(teamNeedle)) score += 5;
         if (/(linkedin|zhihu|microsoft|stackoverflow|answers\.com)/i.test(text)) score -= 20;
         if (/(mac|maç|fixture|fixtures|puan cetveli)/i.test(text)) score += 3;
@@ -384,23 +419,65 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     } catch (_) {}
   }
 
-  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, 8);
+  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, MAX_SEARCH_RESULTS);
   if (!items.length || (sports && !items.some(x => x.score >= 8))) {
-    throw new Error('Konuya uygun ve doğrulanabilir arama sonucu bulunamadı.');
+    throw new Error('Arama motorları kullanılabilir ve konuya uygun sonuç döndürmedi. ' + providerErrors.join(' | '));
   }
 
+  // Sonuç başlıklarıyla yetinme: en iyi sayfaları aç ve metinlerini de oku.
+  const readPage = async item => {
+    try {
+      let current = item.url;
+      let response;
+      for (let hop = 0; hop < 4; hop++) {
+        if (!(await isSafePublicUrl(current))) throw new Error('Güvenli olmayan yönlendirme.');
+        response = await fetch(current, {
+          headers, signal: AbortSignal.timeout(7000), redirect: 'manual'
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const location = response.headers.get('location');
+          if (!location) break;
+          current = new URL(location, current).toString();
+          continue;
+        }
+        break;
+      }
+      if (!response || !response.ok) throw new Error('Sayfa açılamadı.');
+      const type = response.headers.get('content-type') || '';
+      if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
+      const html = (await response.text()).slice(0, 600000);
+      const title = decode((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+      const main = (html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i) || [])[1] || html;
+      const text = decode(main
+        .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<[^>]+>/g, ' '));
+      return { ...item, title: title || item.title, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
+    } catch (_) {
+      return { ...item, pageText: '', pageRead: false };
+    }
+  };
+
+  const enriched = await Promise.all(items.slice(0, 5).map(readPage));
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Bing RSS + DuckDuckGo HTML',
+    'Arama motorları: Google, Bing ve DuckDuckGo (açık web araması; ücretli API yok)',
     'Konuya göre sıralanmış sonuçlar:',
-    ...items.map((x, i) => (i + 1) + '. ' + x.title + '\nURL: ' + x.url + '\nÖzet: ' + (x.snippet || 'Arama sonucunda özet verilmedi.'))
+    ...enriched.map((x, i) =>
+      (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
+      '\nArama özeti: ' + (x.snippet || 'Arama motoru özet vermedi.') +
+      '\nAçılan sayfa içeriği: ' + (x.pageText || 'Sayfa içeriği otomatik okunamadı; yalnızca arama sonucu mevcut.')
+    )
   ].join('\n\n');
+
   const value = {
     research,
-    sources: items,
-    model: 'Bing + DuckDuckGo',
-    errors: [],
+    sources: enriched.map(({ title, url, snippet, provider, pageRead }) => ({
+      title, url, snippet: snippet || '', provider, pageRead
+    })),
+    model: 'Google + Bing + DuckDuckGo',
+    errors: providerErrors,
     searchQueries: queries,
     grounding: false
   };
