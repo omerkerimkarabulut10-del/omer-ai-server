@@ -269,7 +269,7 @@ function normText(value) {
 }
 
 // Kaynak sayfalarını gerçek Chromium tarayıcısında açıp metinlerini okur.
-// Google sonuç sayfası kazınmaz; Google Search Grounding'in döndürdüğü kaynak URL'leri ziyaret edilir.
+// Yandex arama sonuçları Chromium tarayıcısında açılır ve gerçek sonuç bağlantıları okunur.
 function isPrivateAddress(address) {
   if (!net.isIP(address)) return false;
   if (address.includes(':')) {
@@ -798,7 +798,7 @@ function createServer() {
         const plan = searchDecision ? makeSearchPlan(interpretedText, intent) : null;
         let researchText = '';
         let sources = [];
-        let googleSuggestions = [];
+        let searchSuggestions = [];
         let searchErrors = [];
 
         if (searchDecision) {
@@ -806,7 +806,7 @@ function createServer() {
             const result = await yandexSearchResearch(interpretedText, plan, SEARCH_BUDGET_MS);
             researchText = result.research;
             sources = result.sources;
-            googleSuggestions = Array.isArray(result.searchQueries) ? result.searchQueries : [];
+            searchSuggestions = Array.isArray(result.searchQueries) ? result.searchQueries : [];
             searchErrors = Array.isArray(result.errors) ? result.errors : [];
           } catch (error) {
             searchErrors = [error.message || 'Yandex araması başarısız.'];
@@ -908,7 +908,7 @@ function createServer() {
           webSearch: {
             attempted: searchDecision,
             resultCount: sources.length,
-            googleSuggestions,
+            searchSuggestions,
             error: (!researchText && searchErrors.length) ? searchErrors.join(' | ') : null,
             partialErrors: sources.length ? searchErrors : [],
             query: plan?.queries || null,
