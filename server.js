@@ -970,7 +970,7 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Arama motorları: Bing RSS + DuckDuckGo HTML');
+    console.log('Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
   });
 }
 
