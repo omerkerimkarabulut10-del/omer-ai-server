@@ -374,8 +374,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const searchYahoo = q => htmlSearch('https://search.yahoo.com/search?p=', q, 'Yahoo');
   const searchBrave = q => htmlSearch('https://search.brave.com/search?q=', q, 'Brave');
 
-  // Sonuç sayısına değil, soruyla gerçek eşleşmeye göre sorguları sürdür.
-  const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchMojeek, searchYahoo, searchBrave];
+  // Render ortamında bazı arama servisleri 403/429/timeout döndürüyor.
+  // Önce Bing RSS; alternatif servisleri kısa süreli dene.
+  const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchYahoo, searchBrave, searchMojeek];
   const sports = plan?.kind === 'sports_fixtures';
   const stopWords = new Set(['kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','hakkında','hakkinda','güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar','güvenilir','guvenilir','the','and','for','with','from','what','who']);
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/).filter(x => x.length >= 3 && !stopWords.has(x)))];
@@ -389,25 +390,31 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       else if (snippet.includes(term)) { score += 2; matches++; }
     }
     const host = normText(item.url);
-    if (/\\.(gov|edu)(\\.|$)/i.test(host)) score += 2;
-    if (sports && (/tff\\.org/i.test(host) || /\\.(org|com)\\.tr/i.test(host))) score += 2;
+    if (/\.(gov|edu)(\.|$)/i.test(host)) score += 2;
+    if (sports && (/tff\.org/i.test(host) || /\.(org|com)\.tr/i.test(host))) score += 2;
     return { score, matches };
   };
   let collected = [];
   let providerErrors = [];
   for (const q of queries) {
-    const settled = await Promise.allSettled(providers.map(search => search(q)));
+    const settled = await Promise.allSettled([
+      providers[0](q),
+      ...providers.slice(1).map(search => Promise.race([
+        search(q),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Arama zaman aşımı')), 4500))
+      ]))
+    ]);
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
     collected = [...collected, ...batch];
     providerErrors = [...providerErrors, ...settled.filter(x => x.status === 'rejected')
       .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.'))].slice(0, 12);
     console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
-      name: ['Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Mojeek', 'Yahoo', 'Brave'][i],
+      name: ['Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Yahoo', 'Brave', 'Mojeek'][i],
       ok: x.status === 'fulfilled',
       count: x.status === 'fulfilled' ? x.value.length : 0
     }))));
     const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
-    if (relevantCount >= 6) break;
+    if (relevantCount >= 6 || collected.length >= 8) break;
   }
   const unique = new Map();
   const teamNeedle = normText(plan?.team || '');
@@ -488,7 +495,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
     'Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave (ücretsiz açık arama uçları)',
-    'DOĞRULAMA KURALI: Başlık/özet eşleşmesi tek başına iddiaları doğrulamaz. Sayfa içeriği okunmuş kaynakları önceliklendir. Okunamayan sayfadan tarih, sayı, görev veya güncel durum çıkarma. Birbiriyle çelişen bilgiler varsa çelişkiyi açıkça belirt.',
+    'ZORUNLU DOĞRULAMA: Arama özeti tek başına kanıt değildir. Bir olguyu kesin söylemeden önce "Sayfa okundu: Evet" olan kaynağın açılan metninde o olguyu gerçekten bul. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma. En az iki bağımsız sayfa aynı bilgiyi desteklemiyorsa kesin konuşma; doğrulayamadığını belirt. Kaynaklarda farklı doğum tarihi, görev, sayı veya tarih varsa çelişkiyi açıkça yaz ve resmî/ilk el kaynağı öne al. Genel bilginden boşluk doldurma.',
     'Soruyla eşleşen kaynaklar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
