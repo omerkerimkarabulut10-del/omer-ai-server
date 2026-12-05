@@ -384,12 +384,62 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     return unique.slice(0, 10);
   };
 
-  // Herkese açık arama sayfaları kullanılır; ücretli API anahtarı veya kota hesabı gerekmez.
-  // Google HTML araması kota/engel hatası verdiği için devre dışı; yalnızca anahtarsız açık uçlar kullanılır.
-  const allTasks = queries.flatMap(q => [searchBing(q), searchDuckDuckGo(q)]);
-  const settled = await Promise.allSettled(allTasks);
-  const collected = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
-  const providerErrors = settled.filter(x => x.status === 'rejected').map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 6);
+  // Anahtarsız genel arama sağlayıcıları. İlk sorguda sonuç yetersizse ikinci sorguya geçilir.
+  const searchMojeek = async q => {
+    const response = await fetch('https://www.mojeek.com/search?q=' + encodeURIComponent(q), {
+      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
+    });
+    if (!response.ok) throw new Error('Mojeek HTTP ' + response.status);
+    const html = await response.text();
+    const items = [];
+    const patterns = [
+      /<a\\b[^>]*class=["'][^"']*(?:ob|result-title|title)[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi,
+      /<a\\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:ob|result-title|title)[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/gi
+    ];
+    for (const pattern of patterns) for (const match of html.matchAll(pattern)) {
+      const url = decode(match[1]);
+      const title = decode(match[2]);
+      if (title.length > 6 && /^https?:\\/\\//i.test(url)) items.push({ title, url, snippet: '', provider: 'Mojeek' });
+    }
+    if (!items.length) throw new Error('Mojeek sonuçları ayrıştırılamadı.');
+    return items;
+  };
+
+  const searchYahoo = async q => {
+    const response = await fetch('https://search.yahoo.com/search?p=' + encodeURIComponent(q), {
+      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
+    });
+    if (!response.ok) throw new Error('Yahoo HTTP ' + response.status);
+    const html = await response.text();
+    const items = [];
+    const pattern = /<h3\\b[^>]*class=["'][^"']*title[^"']*["'][^>]*>\\s*<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+    for (const match of html.matchAll(pattern)) {
+      let url = decode(match[1]);
+      try {
+        const parsed = new URL(url);
+        url = parsed.searchParams.get('url') || parsed.searchParams.get('RU') || url;
+      } catch (_) {}
+      const title = decode(match[2]);
+      if (title.length > 6 && /^https?:\\/\\//i.test(url)) items.push({ title, url, snippet: '', provider: 'Yahoo' });
+    }
+    if (!items.length) throw new Error('Yahoo sonuçları ayrıştırılamadı.');
+    return items;
+  };
+
+  const providers = [searchBing, searchDuckDuckGo, searchMojeek, searchYahoo];
+  let collected = [];
+  let providerErrors = [];
+  for (const q of queries.slice(0, 2)) {
+    const settled = await Promise.allSettled(providers.map(search => search(q)));
+    collected = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
+    providerErrors = settled.filter(x => x.status === 'rejected')
+      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 8);
+    console.info('Web arama denemesi:', JSON.stringify({
+      providers: settled.map((x, i) => ({ name: ['Bing', 'DuckDuckGo', 'Mojeek', 'Yahoo'][i], ok: x.status === 'fulfilled', count: x.status === 'fulfilled' ? x.value.length : 0 })),
+      queryIndex: queries.indexOf(q)
+    }));
+    if (collected.length >= 3) break;
+  }
   const unique = new Map();
   const sports = plan?.kind === 'sports_fixtures';
   const teamNeedle = normText(plan?.team || '');
