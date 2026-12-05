@@ -426,9 +426,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   try {
     const found = await Promise.any([searchBing(), searchDuckDuckGo()]);
-    const items = found.items.filter(x => {
-      try { return isSafePublicUrl(x.url); } catch (_) { return false; }
-    });
+    const checked = await Promise.all(found.items.map(async x => {
+      try { return await isSafePublicUrl(x.url) ? x : null; } catch (_) { return null; }
+    }));
+    const items = checked.filter(Boolean);
     if (!items.length) throw new Error('Güvenli kaynak bulunamadı.');
     const research = [
       'Araştırılan soru: ' + question,
