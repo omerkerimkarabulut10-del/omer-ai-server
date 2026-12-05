@@ -331,65 +331,66 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         provider: 'Bing'
       };
     }).filter(x => x.title && x.url && /^https?:\/\//i.test(x.url));
-    if (!items.length) throw new Error('Bing kullanılabilir sonuç döndürmedi.');
+    if (!items.length) throw new Error('Bing boş sonuç döndürdü.');
     return items;
   };
 
-  const searchDuckDuckGo = async q => {
-    const response = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), {
-      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
-    });
-    if (!response.ok) throw new Error('DuckDuckGo HTTP ' + response.status);
-    const html = await response.text();
-    const items = [...html.matchAll(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(match => {
-      let url = decode(match[1]);
-      try {
-        const parsed = new URL(url);
-        const redirected = parsed.searchParams.get('uddg');
-        if (redirected) url = decodeURIComponent(redirected);
-      } catch (_) {}
-      return { title: decode(match[2]), url, snippet: '', provider: 'DuckDuckGo' };
-    }).filter(x => x.title && /^https?:\/\//i.test(x.url));
-    if (!items.length) throw new Error('DuckDuckGo kullanılabilir sonuç döndürmedi.');
-    return items;
-  };
-
-  const searchGoogle = async q => {
-    const response = await fetch('https://www.google.com/search?hl=tr&num=10&q=' + encodeURIComponent(q), {
-      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
-    });
-    if (!response.ok) throw new Error('Google HTTP ' + response.status);
-    const html = await response.text();
+  const extractSearchLinks = (html, provider, baseUrl) => {
     const items = [];
-    for (const match of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-      let url = decode(match[1]);
+    const skipHosts = /(^|\.)((bing|duckduckgo|mojeek|yahoo|brave|google)\.com|search\.yahoo\.com|search\.brave\.com)$/i;
+    for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = (match[1].match(/\bhref\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (!href) continue;
+      let title = decode(match[2]);
+      if (title.length < 12 || title.length > 300) continue;
       try {
-        if (url.startsWith('/url?')) {
-          const wrapped = new URL(url, 'https://www.google.com');
-          url = wrapped.searchParams.get('q') || wrapped.searchParams.get('url') || '';
+        let url = new URL(decode(href), baseUrl);
+        for (const key of ['uddg', 'url', 'RU', 'u']) {
+          const wrapped = url.searchParams.get(key);
+          if (wrapped && /^https?:\/\//i.test(wrapped)) { url = new URL(decode(wrapped)); break; }
         }
-        url = decode(url);
-        const parsed = new URL(url);
-        const host = parsed.hostname.toLowerCase();
-        if (!['http:', 'https:'].includes(parsed.protocol) ||
-            /(^|\.)google\.(com|com\.tr|co\.uk|de|fr)$/.test(host) ||
-            host.endsWith('googleusercontent.com') || host.endsWith('gstatic.com')) continue;
-        const title = decode(match[2]);
-        if (title.length < 8) continue;
-        items.push({ title, url, snippet: '', provider: 'Google' });
+        if (!['http:', 'https:'].includes(url.protocol) || skipHosts.test(url.hostname)) continue;
+        if (/\b(sign in|log in|images|videos|maps|settings|privacy|terms|next page|previous page)\b/i.test(title)) continue;
+        items.push({ title, url: url.toString(), snippet: '', provider });
       } catch (_) {}
     }
-    const unique = [...new Map(items.map(x => [x.url, x])).values()];
-    if (!unique.length) throw new Error('Google sonuçları engellendi veya ayrıştırılamadı.');
-    return unique.slice(0, 10);
+    return [...new Map(items.map(x => [x.url, x])).values()].slice(0, 12);
   };
 
-  // Herkese açık arama sayfaları kullanılır; ücretli API anahtarı veya kota hesabı gerekmez.
-  // Google HTML araması kota/engel hatası verdiği için devre dışı; yalnızca anahtarsız açık uçlar kullanılır.
-  const allTasks = queries.flatMap(q => [searchBing(q), searchDuckDuckGo(q)]);
-  const settled = await Promise.allSettled(allTasks);
-  const collected = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
-  const providerErrors = settled.filter(x => x.status === 'rejected').map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 6);
+  const htmlSearch = async (url, q, provider) => {
+    const response = await fetch(url + encodeURIComponent(q), {
+      headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
+    });
+    if (!response.ok) throw new Error(provider + ' HTTP ' + response.status);
+    const html = await response.text();
+    const items = extractSearchLinks(html, provider, response.url || url);
+    if (!items.length) throw new Error(provider + ' sonuçları ayrıştırılamadı.');
+    return items;
+  };
+
+  const searchDuckDuckGo = q => htmlSearch('https://html.duckduckgo.com/html/?q=', q, 'DuckDuckGo');
+  const searchDuckDuckGoLite = q => htmlSearch('https://lite.duckduckgo.com/lite/?q=', q, 'DuckDuckGo Lite');
+  const searchMojeek = q => htmlSearch('https://www.mojeek.com/search?q=', q, 'Mojeek');
+  const searchYahoo = q => htmlSearch('https://search.yahoo.com/search?p=', q, 'Yahoo');
+  const searchBrave = q => htmlSearch('https://search.brave.com/search?q=', q, 'Brave');
+
+  // Önce tek, doğrudan sorgu; sonuç azsa bir alternatif sorgu daha. Aynı soruda sekiz isteği birden açma.
+  const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchMojeek, searchYahoo, searchBrave];
+  let collected = [];
+  let providerErrors = [];
+  for (const q of queries.slice(0, 2)) {
+    const settled = await Promise.allSettled(providers.map(search => search(q)));
+    const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
+    collected = [...collected, ...batch];
+    providerErrors = settled.filter(x => x.status === 'rejected')
+      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 10);
+    console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
+      name: ['Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Mojeek', 'Yahoo', 'Brave'][i],
+      ok: x.status === 'fulfilled',
+      count: x.status === 'fulfilled' ? x.value.length : 0
+    }))));
+    if (collected.length >= 3) break;
+  }
   const unique = new Map();
   const sports = plan?.kind === 'sports_fixtures';
   const teamNeedle = normText(plan?.team || '');
