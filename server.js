@@ -268,7 +268,7 @@ function normText(value) {
   return String(value || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-// Açık web araması: Google, Bing ve DuckDuckGo; bulunan kaynak sayfaları da okunur.
+// Ücretsiz açık web araması: Bing RSS ve DuckDuckGo HTML; bulunan kaynak sayfaları da okunur.
 function isPrivateAddress(address) {
   if (!net.isIP(address)) return false;
   if (address.includes(':')) {
@@ -385,7 +385,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   };
 
   // Herkese açık arama sayfaları kullanılır; ücretli API anahtarı veya kota hesabı gerekmez.
-  const allTasks = queries.flatMap(q => [searchGoogle(q), searchBing(q), searchDuckDuckGo(q)]);
+  // Google HTML araması kota/engel hatası verdiği için devre dışı; yalnızca anahtarsız açık uçlar kullanılır.
+  const allTasks = queries.flatMap(q => [searchBing(q), searchDuckDuckGo(q)]);
   const settled = await Promise.allSettled(allTasks);
   const collected = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
   const providerErrors = settled.filter(x => x.status === 'rejected').map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.')).slice(0, 6);
@@ -462,7 +463,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Google, Bing ve DuckDuckGo (açık web araması; ücretli API yok)',
+    'Arama motorları: Bing RSS + DuckDuckGo HTML (API anahtarı yok)',
     'Konuya göre sıralanmış sonuçlar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
@@ -476,7 +477,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     sources: enriched.map(({ title, url, snippet, provider, pageRead }) => ({
       title, url, snippet: snippet || '', provider, pageRead
     })),
-    model: 'Google + Bing + DuckDuckGo',
+    model: 'Bing + DuckDuckGo',
     errors: providerErrors,
     searchQueries: queries,
     grounding: false
