@@ -25,7 +25,7 @@ const DEVELOPER_EMAIL = process.env.DEVELOPER_EMAIL || '';
 const EMAIL_FROM = process.env.EMAIL_FROM || '';
 const MAX_SEARCH_QUERIES = 3;
 const MAX_SEARCH_RESULTS = 9;
-const SEARCH_BUDGET_MS = 8500;
+const SEARCH_BUDGET_MS = 20000;
 const SEARCH_CACHE_TTL_MS = 45_000;
 const searchCache = new Map();
 
@@ -406,8 +406,9 @@ async function googleSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
   ].filter(Boolean).join('\n');
 
   console.info('[GOOGLE_GROUNDING] request_start model=' + model);
-  const configuredTimeout = Number(process.env.GEMINI_SEARCH_TIMEOUT_MS || timeoutMs || 30000);
-  const timeout = Math.max(5000, Math.min(60000, Number.isFinite(configuredTimeout) ? configuredTimeout : 30000));
+  const requestedTimeout = Number(timeoutMs) || 20000;
+  const configuredTimeout = Number(process.env.GEMINI_SEARCH_TIMEOUT_MS || requestedTimeout);
+  const timeout = Math.max(5000, Math.min(60000, requestedTimeout, Number.isFinite(configuredTimeout) ? configuredTimeout : requestedTimeout));
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'POST',
     headers: {
