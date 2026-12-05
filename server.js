@@ -282,6 +282,7 @@ function weatherLocationFromQuestion(question) {
   value = value.replace(/\b\d{1,2}\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\s+\d{4})?\b/gi, ' ');
   value = value.replace(/\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\b/gi, ' ');
   value = value.replace(/\b(istanbul|ankara|izmir|bursa|antalya|adana|konya|trabzon|rize|samsun|eskişehir|eskisehir|gaziantep|diyarbakır|diyarbakir|kayseri|mersin|muğla|mugla|tekirdağ|tekirdag|edirne|erzurum|van|malatya|şanlıurfa|sanliurfa|kocaeli|sakarya|bolu|zonguldak|ordu|giresun|artvin|kastamonu|çanakkale|canakkale|balıkesir|balikesir)(?:\s+(?:da|de|ta|te))?\b/gi, '$1');
+  value = value.replace(/[(){}.,!?;:]/g, ' ');
   value = value.replace(/\s+/g, ' ').trim().replace(/^[,\s]+|[,\s]+$/g, '');
   return value;
 }
@@ -915,6 +916,7 @@ function createServer() {
         routing: 'automatic-general-code-reasoning-vision',
         searchProvider: 'Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
         searchMode: 'multi-provider fallback + 120s cache',
+        weatherProvider: 'Open-Meteo direct forecast API (no API key)',
         webSearchConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
     }
