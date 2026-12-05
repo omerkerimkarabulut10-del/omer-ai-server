@@ -393,13 +393,15 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const html = await response.text();
     const items = [];
     const patterns = [
-      /<a[^>]*class=["'][^"']*(?:ob|result-title|title)[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi,
-      /<a[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*(?:ob|result-title|title)[^"']*["'][^>]*>([\\s\\S]*?)<\\/a>/gi
+      new RegExp("<a[^>]*class=[\"'][^\"']*(?:ob|result-title|title)[^\"']*[\"'][^>]*href=[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)</a>", "gi"),
+      new RegExp("<a[^>]*href=[\"']([^\"']+)[\"'][^>]*class=[\"'][^\"']*(?:ob|result-title|title)[^\"']*[\"'][^>]*>([\\s\\S]*?)</a>", "gi")
     ];
     for (const pattern of patterns) for (const match of html.matchAll(pattern)) {
       const url = decode(match[1]);
       const title = decode(match[2]);
-      if (title.length > 6 && /^https?:\\/\\//i.test(url)) items.push({ title, url, snippet: '', provider: 'Mojeek' });
+      if (title.length > 6 && (url.startsWith('http://') || url.startsWith('https://'))) {
+        items.push({ title, url, snippet: '', provider: 'Mojeek' });
+      }
     }
     if (!items.length) throw new Error('Mojeek sonuçları ayrıştırılamadı.');
     return items;
@@ -412,7 +414,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     if (!response.ok) throw new Error('Yahoo HTTP ' + response.status);
     const html = await response.text();
     const items = [];
-    const pattern = /<h3[^>]*class=["'][^"']*title[^"']*["'][^>]*>\\s*<a[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+    const pattern = new RegExp("<h3[^>]*class=[\"'][^\"']*title[^\"']*[\"'][^>]*>\\s*<a[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)</a>", "gi");
     for (const match of html.matchAll(pattern)) {
       let url = decode(match[1]);
       try {
@@ -420,7 +422,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         url = parsed.searchParams.get('url') || parsed.searchParams.get('RU') || url;
       } catch (_) {}
       const title = decode(match[2]);
-      if (title.length > 6 && /^https?:\\/\\//i.test(url)) items.push({ title, url, snippet: '', provider: 'Yahoo' });
+      if (title.length > 6 && (url.startsWith('http://') || url.startsWith('https://'))) {
+        items.push({ title, url, snippet: '', provider: 'Yahoo' });
+      }
     }
     if (!items.length) throw new Error('Yahoo sonuçları ayrıştırılamadı.');
     return items;
