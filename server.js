@@ -376,6 +376,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   // Sonuç sayısına değil, soruyla gerçek eşleşmeye göre sorguları sürdür.
   const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchMojeek, searchYahoo, searchBrave];
+  const sports = plan?.kind === 'sports_fixtures';
   const stopWords = new Set(['kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','hakkında','hakkinda','güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar','güvenilir','guvenilir','the','and','for','with','from','what','who']);
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/).filter(x => x.length >= 3 && !stopWords.has(x)))];
   const relevance = item => {
@@ -409,7 +410,6 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     if (relevantCount >= 6) break;
   }
   const unique = new Map();
-  const sports = plan?.kind === 'sports_fixtures';
   const teamNeedle = normText(plan?.team || '');
   const blockedHosts = /(^|\\.)(microsoft\\.com|account\\.microsoft\\.com|myaccount\\.microsoft\\.com|m365\\.cloud\\.microsoft|apps\\.microsoft\\.com|duckduckgo\\.com|bing\\.com|google\\.com)$/i;
 
