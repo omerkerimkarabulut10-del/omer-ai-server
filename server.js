@@ -278,24 +278,24 @@ const TURKISH_MONTHS = {
 };
 function weatherLocationFromQuestion(question) {
   let value = String(question || '').replace(/[’']/g, ' ');
-  value = value.replace(/\\b\\d{1,2}[.\\-/]\\d{1,2}([.\\-/]\\d{2,4})?\\b/g, ' ');
-  value = value.replace(/\\b\\d{1,2}\\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\\s+\\d{4})?\\b/gi, ' ');
-  value = value.replace(/\\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\\b/gi, ' ');
-  value = value.replace(/\\b(istanbul|ankara|izmir|bursa|antalya|adana|konya|trabzon|rize|samsun|eskişehir|eskisehir|gaziantep|diyarbakır|diyarbakir|kayseri|mersin|muğla|mugla|tekirdağ|tekirdag|edirne|erzurum|van|malatya|şanlıurfa|sanliurfa|kocaeli|sakarya|bolu|zonguldak|ordu|giresun|artvin|kastamonu|çanakkale|canakkale|balıkesir|balikesir)(['’]?(da|de|ta|te))?\\b/gi, '$1');
-  value = value.replace(/\\s+/g, ' ').trim().replace(/^[,\\s]+|[,\\s]+$/g, '');
+  value = value.replace(/\b\d{1,2}[.\-/]\d{1,2}([.\-/]\d{2,4})?\b/g, ' ');
+  value = value.replace(/\b\d{1,2}\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\s+\d{4})?\b/gi, ' ');
+  value = value.replace(/\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\b/gi, ' ');
+  value = value.replace(/\b(istanbul|ankara|izmir|bursa|antalya|adana|konya|trabzon|rize|samsun|eskişehir|eskisehir|gaziantep|diyarbakır|diyarbakir|kayseri|mersin|muğla|mugla|tekirdağ|tekirdag|edirne|erzurum|van|malatya|şanlıurfa|sanliurfa|kocaeli|sakarya|bolu|zonguldak|ordu|giresun|artvin|kastamonu|çanakkale|canakkale|balıkesir|balikesir)(?:\s+(?:da|de|ta|te))?\b/gi, '$1');
+  value = value.replace(/\s+/g, ' ').trim().replace(/^[,\s]+|[,\s]+$/g, '');
   return value;
 }
 function weatherTargetDate(question, now = new Date()) {
   const today = localDateParts(now).iso;
   const t = normText(question);
-  if (/\\b(öbür gün|obur gun)\\b/.test(t)) return addDaysISO(today, 2);
-  if (/\\b(yarın|yarin)\\b/.test(t)) return addDaysISO(today, 1);
-  const numeric = String(question || '').match(/\\b(\\d{1,2})[.\\-/](\\d{1,2})(?:[.\\-/](\\d{2,4}))?\\b/);
+  if (/\b(öbür gün|obur gun)\b/.test(t)) return addDaysISO(today, 2);
+  if (/\b(yarın|yarin)\b/.test(t)) return addDaysISO(today, 1);
+  const numeric = String(question || '').match(/\b(\d{1,2})[.\-/](\d{1,2})(?:[.\-/](\d{2,4}))?\b/);
   if (numeric) {
     const year = numeric[3] ? (Number(numeric[3]) < 100 ? 2000 + Number(numeric[3]) : Number(numeric[3])) : localDateParts(now).year;
     return year + '-' + String(Number(numeric[2])).padStart(2,'0') + '-' + String(Number(numeric[1])).padStart(2,'0');
   }
-  const named = String(question || '').match(/\\b(\\d{1,2})\\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\\s+(\\d{4}))?\\b/i);
+  const named = String(question || '').match(/\b(\d{1,2})\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(?:\s+(\d{4}))?\b/i);
   if (named) {
     const month = TURKISH_MONTHS[normText(named[2])];
     const year = Number(named[3] || localDateParts(now).year);
