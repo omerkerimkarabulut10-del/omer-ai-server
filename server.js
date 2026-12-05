@@ -21,10 +21,10 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
 const DEVELOPER_EMAIL = process.env.DEVELOPER_EMAIL || '';
 const EMAIL_FROM = process.env.EMAIL_FROM || '';
-const MAX_SEARCH_QUERIES = 3;
+const MAX_SEARCH_QUERIES = 1;
 const MAX_SEARCH_RESULTS = 9;
-const SEARCH_BUDGET_MS = 12000;
-const SEARCH_CACHE_TTL_MS = 45_000;
+const SEARCH_BUDGET_MS = 6000;
+const SEARCH_CACHE_TTL_MS = 120_000;
 const searchCache = new Map();
 
 const MIME = {
@@ -381,90 +381,74 @@ async function yandexSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS
   const cacheKey = cleanSearchText(question).toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) {
-    console.info('[YANDEX_SEARCH] cache_hit=true');
     return { ...cached.value, cached: true };
   }
 
   const startedAt = Date.now();
-  const queries = (plan?.queries || [question]).slice(0, MAX_SEARCH_QUERIES);
-  const browser = await launchBrowser();
-  const timeout = Math.max(5000, Math.min(15000, Number(timeoutMs) || SEARCH_BUDGET_MS));
-  const deadline = startedAt + timeout;
-  const found = [];
-  const seen = new Set();
-  const errors = [];
+  const query = (plan?.queries || [question]).find(Boolean) || question;
+  const timeout = Math.max(3500, Math.min(6500, Number(timeoutMs) || SEARCH_BUDGET_MS));
+  let page;
 
-  await Promise.all(queries.map(async query => {
-    let page;
-    try {
-      const remaining = Math.max(1500, deadline - Date.now());
-      page = await browser.newPage();
-      await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36');
-      await page.setRequestInterception(true);
-      page.on('request', request => {
-        if (['image', 'media', 'font'].includes(request.resourceType())) return request.abort().catch(() => {});
-        return request.continue().catch(() => {});
-      });
-      const url = 'https://yandex.com/search/?text=' + encodeURIComponent(query);
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: Math.min(8000, remaining) });
-      const items = await page.evaluate(() => {
-        const anchors = [...document.querySelectorAll('a[href]')];
-        const output = [];
-        for (const a of anchors) {
-          const href = a.href || '';
-          const title = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim();
-          if (!/^https?:\/\//i.test(href) || title.length < 8) continue;
-          let host;
-          try { host = new URL(href).hostname.toLowerCase(); } catch (_) { continue; }
-          if (/(^|\.)yandex\.(com|ru|tr|net)$/.test(host) || /yabs|\/clck\/|\/search\/|javascript:/i.test(href)) continue;
-          const card = a.closest('.serp-item, .Organic, [data-cid], .organic') || a.parentElement?.parentElement || a.parentElement;
-          const snippet = (card?.innerText || '').replace(/\s+/g, ' ').trim();
-          output.push({ title: title.slice(0, 220), url: href, snippet: snippet.slice(0, 900) });
-        }
-        return output;
-      });
-      for (const item of items) {
-        if (seen.has(item.url)) continue;
-        seen.add(item.url);
-        found.push(item);
-        if (found.length >= MAX_SEARCH_RESULTS) break;
+  try {
+    const browser = await launchBrowser();
+    page = await browser.newPage();
+    page.setDefaultNavigationTimeout(timeout);
+    await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36');
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      if (['image', 'media', 'font'].includes(request.resourceType())) return request.abort().catch(() => {});
+      return request.continue().catch(() => {});
+    });
+
+    const url = 'https://yandex.com/search/?text=' + encodeURIComponent(query);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
+    const items = await page.evaluate(() => {
+      const output = [];
+      const seen = new Set();
+      for (const a of document.querySelectorAll('a[href]')) {
+        const href = a.href || '';
+        const title = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!/^https?:\/\//i.test(href) || title.length < 8 || seen.has(href)) continue;
+        let host;
+        try { host = new URL(href).hostname.toLowerCase(); } catch (_) { continue; }
+        if (/(^|\.)yandex\.(com|ru|tr|net)$/.test(host) || /yabs|\/clck\/|\/search\/|javascript:/i.test(href)) continue;
+        seen.add(href);
+        const card = a.closest('.serp-item, .Organic, [data-cid], .organic') || a.parentElement?.parentElement || a.parentElement;
+        output.push({
+          title: title.slice(0, 220),
+          url: href,
+          snippet: (card?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700)
+        });
+        if (output.length >= 6) break;
       }
-      if (!items.length) errors.push('Yandex bu sorgu için okunabilir sonuç döndürmedi: ' + query);
-    } catch (error) {
-      errors.push('Yandex araması tamamlanamadı: ' + (error.message || 'bilinmeyen hata'));
-    } finally {
-      if (page) await page.close().catch(() => {});
-    }
-  }));
+      return output;
+    });
 
-  if (!found.length) {
-    throw new Error(errors[0] || 'Yandex arama sonuçları alınamadı. Arama motoru isteği engellemiş olabilir.');
+    if (!items.length) throw new Error('Yandex sonuç göstermedi.');
+    const research = [
+      'Araştırılan soru: ' + question,
+      'Araştırma zamanı: ' + localNowText(),
+      'Arama motoru: Yandex',
+      'Sonuçlar:',
+      ...items.map((x, i) => (i + 1) + '. ' + x.title + '\nURL: ' + x.url + '\nÖzet: ' + (x.snippet || 'Özet yok.'))
+    ].join('\n\n');
+    const value = {
+      research,
+      sources: items,
+      model: 'Yandex Search',
+      errors: [],
+      searchQueries: [query],
+      grounding: false
+    };
+    searchCache.set(cacheKey, { at: Date.now(), value });
+    console.info('[YANDEX_SEARCH] complete_ms=' + (Date.now() - startedAt) + ' sources=' + items.length);
+    return value;
+  } catch (error) {
+    console.warn('[YANDEX_SEARCH] failed_ms=' + (Date.now() - startedAt) + ' ' + error.message);
+    throw new Error('Yandex hızlı araması sonuç vermedi.');
+  } finally {
+    if (page) await page.close().catch(() => {});
   }
-
-  const research = [
-    'Araştırılan soru: ' + question,
-    'Araştırma zamanı: ' + localNowText(),
-    'Arama motoru: Yandex Search (tarayıcı üzerinden görüntülenen sonuçlar)',
-    'Kullanılan sorgular: ' + queries.join(' | '),
-    'Yandex arama sonuçları:',
-    ...found.map((source, index) => (index + 1) + '. ' + source.title + '\nURL: ' + source.url + '\nArama sonucu özeti: ' + (source.snippet || 'Özet gösterilmedi.'))
-  ].join('\n\n');
-
-  const value = {
-    research,
-    sources: found,
-    model: 'Yandex Search',
-    errors: errors.length ? errors : [],
-    searchQueries: queries,
-    grounding: false
-  };
-  console.info('[YANDEX_SEARCH] search_complete_ms=' + (Date.now() - startedAt) + ' sources=' + found.length + ' queries=' + queries.length);
-  searchCache.set(cacheKey, { at: Date.now(), value });
-  if (searchCache.size > 60) {
-    const oldest = [...searchCache.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 20);
-    for (const [key] of oldest) searchCache.delete(key);
-  }
-  return value;
 }
 function shouldSearch(text) {
   return classifyRequest(text).shouldSearch;
