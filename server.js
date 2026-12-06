@@ -526,7 +526,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   // Yıl ve tek başına genel araştırma kelimeleri eşleşme sayılmasın; aksi hâlde
   // "2026" gibi ortak bir kelime Wikipedia/Chrome gibi alakasız sayfaları geçirir.
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/)
-    .filter(x => x.length >= 3 && !/^20\\d{2}$/.test(x) && !/^\\d+$/.test(x) && !stopWords.has(x)))];
+    .filter(x => x.length >= 3 && !/^20\d{2}$/.test(x) && !/^\d+$/.test(x) && !stopWords.has(x)))];
+  if (!questionTerms.length) {
+    throw new Error('Araştırılacak konu net değil. Hangi kişi, olay, ürün veya konuyu araştırmamı istediğini yazar mısın?');
+  }
   const relevance = item => {
     const title = normText(item.title);
     const snippet = normText(item.snippet);
@@ -537,8 +540,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       else if (snippet.includes(term)) { score += 2; matches++; }
     }
     const host = normText(item.url);
-    if (/\.(gov|edu)(\.|$)/i.test(host)) score += 2;
-    if (sports && (/tff\.org/i.test(host) || /\.(org|com)\.tr/i.test(host))) score += 2;
+    if (/\\.(gov|edu)(\\.|$)/i.test(host)) score += 3;
+    if (/(\\.gov\\.tr|\\.edu\\.tr|who\\.int|un\\.org|europa\\.eu|tff\\.org)/i.test(host)) score += 4;
+    if (/(telegram\\.org|web\\.telegram\\.org|chrome\\.google\\.com|google\\.com)/i.test(host)) score -= 8;
+    if (sports && (/tff\\.org/i.test(host) || /\\.(org|com)\\.tr/i.test(host))) score += 2;
     return { score, matches };
   };
   let collected = [];
