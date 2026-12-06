@@ -663,8 +663,14 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
     const titleMatches = relevance(item).matches;
-    const requiredMatches = questionTerms.length >= 2 ? 2 : 1;
-    return { ...item, bodyMatches, verifiedRelevance: questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches };
+    const requiredMatches = sports ? 1 : (questionTerms.length >= 2 ? 2 : 1);
+    // Fikstür sayfaları çoğu zaman takım adını başlıkta, maç tarihlerini ise
+    // sayfa gövdesinde tablo/komut dosyası içinde taşır. Genel metin eşleşmesi
+    // yüzünden ilgili ve okunmuş fikstür sayfalarını yanlışlıkla eleme.
+    const verifiedRelevance = sports
+      ? (item.pageRead && (item.score >= 8 || bodyMatches >= 1 || titleMatches >= 1))
+      : (questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches);
+    return { ...item, bodyMatches, verifiedRelevance };
   }).filter(item => item.verifiedRelevance)
     .sort((a, b) => (b.bodyMatches * 3 + b.score) - (a.bodyMatches * 3 + a.score))
     .slice(0, 5);
