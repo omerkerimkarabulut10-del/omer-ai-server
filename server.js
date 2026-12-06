@@ -548,11 +548,12 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       if (title.includes(term)) { score += 5; matches++; }
       else if (snippet.includes(term)) { score += 2; matches++; }
     }
-    const host = normText(item.url);
-    if (/\\.(gov|edu)(\\.|$)/i.test(host)) score += 3;
-    if (/(\\.gov\\.tr|\\.edu\\.tr|who\\.int|un\\.org|europa\\.eu|tff\\.org)/i.test(host)) score += 4;
-    if (/(telegram\\.org|web\\.telegram\\.org|chrome\\.google\\.com|google\\.com)/i.test(host)) score -= 8;
-    if (sports && (/tff\\.org/i.test(host) || /\\.(org|com)\\.tr/i.test(host))) score += 2;
+    const host = (() => { try { return new URL(item.url).hostname.toLowerCase().replace(/^www\\./, ''); } catch (_) { return ''; } })();
+    // Resmî kurum ve birincil kaynaklara alan adına göre öncelik ver.
+    if (/\\.(gov|edu)(\\.|$)/i.test(host)) score += 5;
+    if (/(\\.gov\\.tr|\\.edu\\.tr|who\\.int|un\\.org|europa\\.eu|tff\\.org|uefa\\.com|fifa\\.com|nhs\\.uk|cdc\\.gov|nasa\\.gov)$/i.test(host)) score += 7;
+    if (/(telegram\\.org|web\\.telegram\\.org|chrome\\.google\\.com|google\\.com)$/i.test(host)) score -= 8;
+    if (sports && (host === 'tff.org' || host.endsWith('.tff.org') || host === 'uefa.com' || host.endsWith('.uefa.com'))) score += 8;
     return { score, matches };
   };
   let collected = [];
@@ -698,20 +699,22 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     )
   ].join('\n\n');
 
-  // Keep the model-facing evidence compact to stay below Groq's TPM limit.
+  // Modelin cevabı için kısa ve doğrudan kaynak kanıtı.
   const compactResearch = [
-    'Araştırılan soru: ' + question,
-    'Araştırma zamanı: ' + localNowText(),
-    'Doğrulama: Sayfa metninde bulunmayan bilgiyi kesinmiş gibi yazma; çelişkileri belirt.',
+    'ARAŞTIRILAN SORU: ' + question,
+    'ARAŞTIRMA ZAMANI: ' + localNowText(),
+    'KATI KANIT KURALI: Kaynak metninde açıkça yazmayan tarih, sayı, skor, kişi, görev, turnuva aşaması veya neden-sonuç bilgisini çıkarma. Başlık/snippet tek başına kanıt değildir. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma.',
+    'KAYNAK ÖNCELİĞİ: Resmî kurum/organizasyonun kendi sayfası ve birincil belge; sonra bağımsız güvenilir yayın. Aynı haberin kopyalarını bağımsız doğrulama sayma.',
+    'ÇELİŞKİ KURALI: Kaynaklar farklı bilgi veriyorsa uyuşmazlığı belirt. Kanıt yetersizse kesin cevap vermek yerine doğrulanamadığını söyle.',
+    'ÖZEL KURAL: Lig aşaması, eleme turu, play-off, sezon, tarih ve maç günü gibi etiketleri yalnızca kaynağın açık ifadesinden aktar; turnuva adından çıkarım yapma.',
     ...enriched.slice(0, 3).map((x, i) =>
-      (i + 1) + '. ' + x.title +
-      '\nURL: ' + x.url +
-      '\nYayın tarihi: ' + (x.publishedDate || 'belirtilmemiş') +
-      '\nSayfa okundu: ' + (x.pageRead ? 'Evet' : 'Hayır') +
-      '\nÖzet: ' + String(x.snippet || '').slice(0, 350) +
-      '\nSayfadan alınan metin: ' + (x.pageRead ? String(x.pageText || '').slice(0, 1400) : 'Okunamadı.')
+      'KAYNAK ' + (i + 1) + ': ' + x.title +
+      '\\nURL: ' + x.url +
+      '\\nYayın tarihi: ' + (x.publishedDate || 'belirtilmemiş') +
+      '\\nSayfa okundu: ' + (x.pageRead ? 'Evet' : 'Hayır') +
+      '\\nSayfa metni: ' + (x.pageRead ? String(x.pageText || '').slice(0, 1500) : 'Okunamadı.')
     )
-  ].join('\n\n');
+  ].join('\\n\\n');
 
   const value = {
     research: compactResearch,
@@ -1195,6 +1198,37 @@ function createServer() {
         }
         let answer = response.choices?.[0]?.message?.content;
         if (typeof answer === 'string') answer = answer.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        // İkinci aşama: taslak cevaptaki somut iddiaları açılmış kaynak metinleriyle denetle.
+        if (searchDecision && researchText && typeof answer === 'string' && answer.trim()) {
+          try {
+            const verificationPrompt = [
+              'Sen ÖMER AI için bağımsız kaynak denetçisisin. Yeni bilgi üretme; taslak cevabı yalnızca verilen kaynak kanıtlarına göre kontrol et.',
+              'Kullanıcı sorusu: ' + interpretedText,
+              'Taslak cevap: ' + answer.slice(0, 4000),
+              'Araştırma kanıtları: ' + researchText.slice(0, 4500),
+              'Her somut iddiayı kaynak metniyle karşılaştır. Kaynakta açıkça bulunmayan tarih, sayı, isim, skor, fiyat veya turnuva aşamasını sil ya da doğrulanamadı diye düzelt. Arama özetini kanıt sayma. Resmî kaynağın açık ifadesini esas al. Çelişki varsa belirt. Doğru kısımları koru. Yeni URL veya kaynak uydurma. Yalnızca düzeltilmiş nihai cevabı yaz.'
+            ].join('\\n\\n');
+            const checked = await groq({
+              model: response.model || activeModel,
+              messages: [
+                { role: 'system', content: 'Kaynak kanıtına sadık kal. Emin olmadığın iddiayı kesinleştirme.' },
+                { role: 'user', content: verificationPrompt }
+              ],
+              temperature: 0,
+              max_completion_tokens: 650,
+              stream: false
+            }, 45000);
+            const verifiedAnswer = checked.choices?.[0]?.message?.content;
+            if (typeof verifiedAnswer === 'string' && verifiedAnswer.trim()) {
+              answer = verifiedAnswer.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+            } else {
+              answer += '\\n\\nNot: Kaynak doğrulama aşaması tamamlanamadı; kesin doğrulanamayan ayrıntıları ihtiyatla değerlendir.';
+            }
+          } catch (verificationError) {
+            console.warn('Kaynak doğrulama aşaması başarısız:', verificationError.message);
+            answer += '\\n\\nNot: İkinci kaynak kontrolü şu anda tamamlanamadı; doğrulanamayan ayrıntıları kesin kabul etme.';
+          }
+        }
         send(res, 200, {
           text: (typeof answer === 'string' ? answer.trim() : '') || 'Yanıt üretilemedi. Soruyu biraz farklı yazar mısın?',
           sources,
