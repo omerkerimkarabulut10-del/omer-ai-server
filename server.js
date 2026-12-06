@@ -128,7 +128,10 @@ const FACT_LOOKUP_RE = /(kimdir|kim bu|kaç yaşında|hangi takımda oynuyor|ner
 
 function isContextualFollowUp(text) {
   const t = String(text || '').toLocaleLowerCase('tr-TR').trim();
-  return /^(peki|peki ya|ya peki|bunun|buna|bunu|ona|onu|onun|o maç|bu maç|o takım|bu takım|o kişi|bu kişi|aynısı|aynı konuda|devam et|bir de|peki sonra|ya yarın|ya gelecek hafta|hangi tarihte|ne zaman|kaç tane|kaç yaşında|daha fazla|biraz daha|bunu açıkla|onu açıkla|nasıl yani|neden|niye|hangi model|hangisi)[^.!?]{0,90}[?!.]*$/i.test(t) || (t.split(/\s+/).length <= 4 && /^(peki|ya|bunun|buna|bunu|ona|onu|onun|bu|o|hangisi|ne zaman|hangi tarihte|kaç tane|neden|niye)\b/i.test(t));
+  // Önceki mesajdaki konuya gönderme yapan kısa, eksiltili takip soruları.
+  const shortFollowUp = /^(peki|peki ya|ya peki|bunun|buna|bunu|ona|onu|onun|o maç|bu maç|o takım|bu takım|o kişi|bu kişi|aynısı|aynı konuda|devam et|bir de|peki sonra|ya yarın|ya gelecek hafta|hangi tarihte|ne zaman|kaç tane|kaç yaşında|daha fazla|biraz daha|bunu açıkla|onu açıkla|nasıl yani|neden|niye|hangi model|hangisi|kaç kaç|skor ne|sonuç ne|kaç gol|kim kazandı|kim aldı|ne oldu|nerede oynandı|hangi kanalda)[^.!?]{0,120}[?!.]*$/i;
+  return shortFollowUp.test(t) ||
+    (t.split(/\s+/).length <= 6 && /^(peki|ya|bunun|buna|bunu|ona|onu|onun|bu|o|hangisi|ne zaman|hangi tarihte|kaç tane|kaç kaç|skor|sonuç|neden|niye|kim kazandı)\b/i.test(t));
 }
 
 function isPureGreeting(text) {
@@ -1051,7 +1054,7 @@ function createServer() {
         const lastUserText = String(conversation[conversation.length - 1].text || '').slice(0, 30000);
         const hasImage = !!(image && image.data);
         const priorUserContext = isContextualFollowUp(lastUserText)
-          ? conversation.slice(0, -1).filter(x => x.role === 'user').slice(-4).map(x => String(x.text || '').slice(0, 900)).join(' ')
+          ? (conversation.slice(0, -1).filter(x => x.role === 'user').slice(-1)[0]?.text || '').slice(0, 1200)
           : '';
         const interpretedText = [priorUserContext, lastUserText].filter(Boolean).join(' ').slice(-2500);
         const intent = classifyRequest(interpretedText);
