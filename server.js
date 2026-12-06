@@ -278,10 +278,10 @@ const TURKISH_MONTHS = {
 };
 function weatherLocationFromQuestion(question) {
   // Türkçe büyük İ harfi / büyük-küçük harf farkı şehir eşleşmesini bozmasın.
-  let value = String(question || '').replace(/[’']/g, ' ').replace(/İ/g, 'i').toLowerCase();
+  let value = String(question || '').replace(/[’']/g, ' ').replace(/İ/g, 'i').replace(/I/g, 'i').toLowerCase();
   value = value.replace(/\b\d{1,2}[.\-/]\d{1,2}([.\-/]\d{2,4})?\b/g, ' ');
   value = value.replace(/\b\d{1,2}\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\s+\d{4})?\b/gi, ' ');
-  value = value.replace(/\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\b/gi, ' ');
+  value = value.replace(/\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|için|icin|şehrinde|sehrinde|ilinde|merkezinde|civarında|civarinda|weather|forecast|in|for)\b/gi, ' ');
   value = value.replace(/\b(istanbul|ankara|izmir|bursa|antalya|adana|konya|trabzon|rize|samsun|eskişehir|eskisehir|gaziantep|diyarbakır|diyarbakir|kayseri|mersin|muğla|mugla|tekirdağ|tekirdag|edirne|erzurum|van|malatya|şanlıurfa|sanliurfa|kocaeli|sakarya|bolu|zonguldak|ordu|giresun|artvin|kastamonu|çanakkale|canakkale|balıkesir|balikesir)(?:\s+(?:da|de|ta|te))?\b/gi, '$1');
   value = value.replace(/[(){}.,!?;:]/g, ' ');
   value = value.replace(/\s+/g, ' ').trim().replace(/^[,\s]+|[,\s]+$/g, '');
