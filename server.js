@@ -600,7 +600,11 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       // Genel araştırmada ilgisiz başlıkları yalnızca uzun oldukları için kaynak kabul etme.
       // Birden fazla anlamlı terim varsa en az ikisi eşleşmeli. Tek terimli sorularda
       // tek eşleşme kabul edilir; genel "2026/web/araştır" kelimeleri zaten çıkarıldı.
-      const requiredMatches = sports ? 1 : (questionTerms.length >= 2 ? 2 : 1);
+      // Arama motoru zaten sorguya göre sonuç döndürür. Türkçe ekler,
+      // başlık/gövde farkları ve eş anlamlılar yüzünden iki tam kelime eşleşmesi
+      // istemek güvenilir sayfaları gereksiz yere eliyordu. Bir güçlü eşleşme yeterli;
+      // nihai doğrulamayı açılan sayfa metni ve cevap aşaması yapar.
+      const requiredMatches = 1;
       if (questionTerms.length && match.matches < requiredMatches) continue;
       const key = u.origin + u.pathname;
       const previous = unique.get(key);
@@ -663,13 +667,13 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
     const titleMatches = relevance(item).matches;
-    const requiredMatches = sports ? 1 : (questionTerms.length >= 2 ? 2 : 1);
-    // Fikstür sayfaları çoğu zaman takım adını başlıkta, maç tarihlerini ise
-    // sayfa gövdesinde tablo/komut dosyası içinde taşır. Genel metin eşleşmesi
-    // yüzünden ilgili ve okunmuş fikstür sayfalarını yanlışlıkla eleme.
-    const verifiedRelevance = sports
-      ? (item.pageRead && (item.score >= 8 || bodyMatches >= 1 || titleMatches >= 1))
-      : (questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches);
+    const requiredMatches = 1;
+    // Arama motoru sonuçlarını açıp okuyoruz; Türkçe kelime biçimleri ve
+    // sayfa düzenleri nedeniyle iki birebir kelime eşleşmesi şartı koyma.
+    // İlgililik eşleşmesi + sayfa metni birlikte değerlendirilir.
+    const verifiedRelevance = questionTerms.length === 0 ||
+      bodyMatches >= requiredMatches || titleMatches >= requiredMatches ||
+      (item.pageRead && item.score >= 8);
     return { ...item, bodyMatches, verifiedRelevance };
   }).filter(item => item.verifiedRelevance)
     .sort((a, b) => (b.bodyMatches * 3 + b.score) - (a.bodyMatches * 3 + a.score))
