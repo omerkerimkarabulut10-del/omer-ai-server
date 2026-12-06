@@ -559,7 +559,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
     const q = queries[queryIndex];
     // Firecrawl ücretsiz günlük kotasını korumak için yalnızca ilk arama sorgusunda çağrılır.
-    const activeProviders = queryIndex === 0 ? providers : providers.filter(x => x.name !== 'Firecrawl');
+    const activeProviders = (queryIndex === 0 || sports) ? providers : providers.filter(x => x.name !== 'Firecrawl');
     const settled = await Promise.allSettled(activeProviders.map(entry => Promise.race([
       entry.search(q),
       new Promise((_, reject) => setTimeout(
@@ -579,7 +579,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       error: x.status === 'rejected' ? String(x.reason?.message || 'yanıt vermedi.').slice(0, 160) : undefined
     }))));
     const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
-    if (relevantCount >= 6 || collected.length >= 8) break;
+    if (sports ? relevantCount >= 4 : (relevantCount >= 6 || collected.length >= 8)) break;
   }
   const unique = new Map();
   const teamNeedle = normText(plan?.team || '');
@@ -600,7 +600,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       // Genel araştırmada ilgisiz başlıkları yalnızca uzun oldukları için kaynak kabul etme.
       // Birden fazla anlamlı terim varsa en az ikisi eşleşmeli. Tek terimli sorularda
       // tek eşleşme kabul edilir; genel "2026/web/araştır" kelimeleri zaten çıkarıldı.
-      const requiredMatches = questionTerms.length >= 2 ? 2 : 1;
+      const requiredMatches = sports ? 1 : (questionTerms.length >= 2 ? 2 : 1);
       if (questionTerms.length && match.matches < requiredMatches) continue;
       const key = u.origin + u.pathname;
       const previous = unique.get(key);
