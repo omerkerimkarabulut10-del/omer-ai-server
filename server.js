@@ -412,11 +412,19 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
-  // Ana araştırma kaynağı: Firecrawl Search. Anahtarsız erişim ücretsizdir fakat IP başına günlük sınırı vardır.
+  // Firecrawl: Render gibi proxy/VPN olarak algılanabilen sunucularda anahtarsız erişim reddedilebilir.
+  // FIRECRAWL_API_KEY varsa Bearer kimlik doğrulaması kullanılır; anahtar tarayıcıya gönderilmez.
+  const firecrawlKey = String(process.env.FIRECRAWL_API_KEY || '').trim();
   const searchFirecrawl = async q => {
+    if (!firecrawlKey) throw new Error('FIRECRAWL_API_KEY ayarlanmamış. Render IP adresinde anahtarsız Firecrawl erişimi engelleniyor.');
     const response = await fetch('https://api.firecrawl.dev/v2/search', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', ...headers },
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer ' + firecrawlKey
+      },
       body: JSON.stringify({ query: q, limit: 8, country: 'TR' }),
       signal: AbortSignal.timeout(timeout),
       redirect: 'follow'
@@ -507,8 +515,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   // Render üzerinde canlı testte Bing RSS sonuç döndürdü; Firecrawl keyless ise hata verdi.
   // Bu nedenle çalışan Bing ilk sırada, Firecrawl ve diğerleri yedek sıradadır.
   const providers = [
+    ...(firecrawlKey ? [{ name: 'Firecrawl', search: searchFirecrawl }] : []),
     { name: 'Bing', search: searchBing },
-    { name: 'Firecrawl', search: searchFirecrawl },
     { name: 'DuckDuckGo', search: searchDuckDuckGo },
     { name: 'DuckDuckGo Lite', search: searchDuckDuckGoLite },
     { name: 'Yahoo', search: searchYahoo },
@@ -666,7 +674,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Firecrawl anahtarsız canlı arama (günlük IP sınırı) + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave yedekleri.',
+    'Arama motorları: ' + (firecrawlKey ? 'Firecrawl API anahtarlı arama + ' : '') + 'Bing RSS ve diğer erişilebilen yedek kaynaklar.',
     'ZORUNLU DOĞRULAMA: Arama özeti tek başına kanıt değildir. Bir olguyu kesin söylemeden önce "Sayfa okundu: Evet" olan kaynağın açılan metninde o olguyu gerçekten bul. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma. En az iki bağımsız sayfa aynı bilgiyi desteklemiyorsa kesin konuşma; doğrulayamadığını belirt. Kaynaklarda farklı doğum tarihi, görev, sayı veya tarih varsa çelişkiyi açıkça yaz ve resmî/ilk el kaynağı öne al. Genel bilginden boşluk doldurma.',
     'Soruyla eşleşen kaynaklar:',
     ...enriched.map((x, i) =>
