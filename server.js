@@ -697,8 +697,23 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     )
   ].join('\n\n');
 
+  // Keep the model-facing evidence compact to stay below Groq's TPM limit.
+  const compactResearch = [
+    'Araştırılan soru: ' + question,
+    'Araştırma zamanı: ' + localNowText(),
+    'Doğrulama: Sayfa metninde bulunmayan bilgiyi kesinmiş gibi yazma; çelişkileri belirt.',
+    ...enriched.slice(0, 3).map((x, i) =>
+      (i + 1) + '. ' + x.title +
+      '\nURL: ' + x.url +
+      '\nYayın tarihi: ' + (x.publishedDate || 'belirtilmemiş') +
+      '\nSayfa okundu: ' + (x.pageRead ? 'Evet' : 'Hayır') +
+      '\nÖzet: ' + String(x.snippet || '').slice(0, 350) +
+      '\nSayfadan alınan metin: ' + (x.pageRead ? String(x.pageText || '').slice(0, 1400) : 'Okunamadı.')
+    )
+  ].join('\n\n');
+
   const value = {
-    research,
+    research: compactResearch,
     sources: enriched.map(({ title, url, snippet, provider, publishedDate, pageRead, bodyMatches }) => ({
       title, url, snippet: snippet || '', provider, publishedDate: publishedDate || '', pageRead, relevant: true, bodyMatches
     })),
@@ -1109,10 +1124,18 @@ function createServer() {
         const systemPrompt = sys(mode, tone, savedMemory, lang, plan, task) + searchContext +
           '\n\nSOHBET SÜREKLİLİĞİ — ÇOK ÖNEMLİ: Bu istek tek başına değil, aynı sohbetin devamı olarak değerlendirilmelidir. Yanıtlamadan önce gönderilen konuşma geçmişini dikkatle incele. Kullanıcının önceki mesajlarda verdiği konu, amaç, isimler, tercihler, dosya/kod ayrıntıları ve yaptığı seçimleri ilgili olduklarında aktif bağlam olarak koru. “O”, “onu”, “aynısı”, “peki ya”, “devam et”, “bunu düzelt” gibi ifadelerin neye gönderme yaptığını önceki mesajlardan çöz. Kullanıcı bir önceki adımı veya konuyu sürdürüyorsa sıfırdan başlamış gibi davranma ve zaten verdiği bilgileri tekrar sorma. Konu gerçekten değiştiğinde eski konuyu zorla yeni yanıta taşıma. Geçmişte bulunmayan ayrıntıları uydurma; gerekli tek bilgi eksikse yalnızca onu sor. Önceki asistan yanıtındaki hata fark edilirse hatayı sürdürmek yerine düzelt.\n\nYANIT SON KONTROLÜ: Soruyu gerçekten cevapla. Cevabı ilk cümlede ver. Normal sorularda 1-4 cümleyi geçme. Kullanıcı bir sonraki maçı soruyorsa yalnızca en erken GELECEK maçı bul; bugüne/yarına kilitlenme. Kaynakta doğrulanmayan rakip, tarih veya saat uydurma.';
 
+        // Web aramasında eski sohbeti kısalt; son kullanıcı sorusunu koru.
+        const modelConversation = searchDecision
+          ? conversation.slice(-7).map((item, index, arr) => ({
+              ...item,
+              text: String(item.text || '').slice(index === arr.length - 1 ? -3500 : -700)
+            }))
+          : conversation;
+        const boundedSystemPrompt = searchDecision ? systemPrompt.slice(0, 9000) : systemPrompt;
         const groqMessages = [
-          { role: 'system', content: systemPrompt },
-          ...conversation.map((item, index) => {
-            const isLast = index === conversation.length - 1;
+          { role: 'system', content: boundedSystemPrompt },
+          ...modelConversation.map((item, index) => {
+            const isLast = index === modelConversation.length - 1;
             if (hasImage && isLast && item.role === 'user') {
               return {
                 role: 'user',
