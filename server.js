@@ -504,11 +504,29 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   // Render ortamında bazı arama servisleri 403/429/timeout döndürüyor.
   // Önce Bing RSS; alternatif servisleri kısa süreli dene.
-  const providers = [searchFirecrawl, searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchYahoo, searchBrave, searchMojeek];
-  const providerNames = ['Firecrawl', 'Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Yahoo', 'Brave', 'Mojeek'];
+  // Render üzerinde canlı testte Bing RSS sonuç döndürdü; Firecrawl keyless ise hata verdi.
+  // Bu nedenle çalışan Bing ilk sırada, Firecrawl ve diğerleri yedek sıradadır.
+  const providers = [
+    { name: 'Bing', search: searchBing },
+    { name: 'Firecrawl', search: searchFirecrawl },
+    { name: 'DuckDuckGo', search: searchDuckDuckGo },
+    { name: 'DuckDuckGo Lite', search: searchDuckDuckGoLite },
+    { name: 'Yahoo', search: searchYahoo },
+    { name: 'Brave', search: searchBrave },
+    { name: 'Mojeek', search: searchMojeek }
+  ];
   const sports = plan?.kind === 'sports_fixtures';
-  const stopWords = new Set(['kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','hakkında','hakkinda','güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar','güvenilir','guvenilir','the','and','for','with','from','what','who']);
-  const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/).filter(x => x.length >= 3 && !stopWords.has(x)))];
+  const stopWords = new Set([
+    'kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','araştir','hakkında','hakkinda',
+    'güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar',
+    'güvenilir','guvenilir','web','den','dan','sen','bana','lütfen','lutfen','bul','bak',
+    'internetten','internette','resmi','resmî','kaynaklardan','araştırma','arastirma',
+    'the','and','for','with','from','what','who','latest','news','current','update'
+  ]);
+  // Yıl ve tek başına genel araştırma kelimeleri eşleşme sayılmasın; aksi hâlde
+  // "2026" gibi ortak bir kelime Wikipedia/Chrome gibi alakasız sayfaları geçirir.
+  const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/)
+    .filter(x => x.length >= 3 && !/^20\\d{2}$/.test(x) && !/^\\d+$/.test(x) && !stopWords.has(x)))];
   const relevance = item => {
     const title = normText(item.title);
     const snippet = normText(item.snippet);
@@ -528,23 +546,24 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
     const q = queries[queryIndex];
     // Firecrawl ücretsiz günlük kotasını korumak için yalnızca ilk arama sorgusunda çağrılır.
-    const activeProviders = queryIndex === 0 ? providers : providers.slice(1);
-    const nameOffset = queryIndex === 0 ? 0 : 1;
-    const settled = await Promise.allSettled(activeProviders.map(search => Promise.race([
-      search(q),
+    const activeProviders = queryIndex === 0 ? providers : providers.filter(x => x.name !== 'Firecrawl');
+    const settled = await Promise.allSettled(activeProviders.map(entry => Promise.race([
+      entry.search(q),
       new Promise((_, reject) => setTimeout(
-        () => reject(new Error((search === searchFirecrawl ? 'Firecrawl' : 'Arama') + ' zaman aşımı')),
-        search === searchFirecrawl ? 7500 : 4500
+        () => reject(new Error(entry.name + ' zaman aşımı')),
+        entry.name === 'Firecrawl' ? 7500 : 4500
       ))
     ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
     collected = [...collected, ...batch];
-    providerErrors = [...providerErrors, ...settled.filter(x => x.status === 'rejected')
-      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.'))].slice(0, 14);
+    providerErrors = [...providerErrors, ...settled.map((x, i) => x.status === 'rejected'
+      ? activeProviders[i].name + ': ' + String(x.reason?.message || 'yanıt vermedi.')
+      : null).filter(Boolean)].slice(0, 14);
     console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
-      name: providerNames[i + nameOffset],
+      name: activeProviders[i].name,
       ok: x.status === 'fulfilled',
-      count: x.status === 'fulfilled' ? x.value.length : 0
+      count: x.status === 'fulfilled' ? x.value.length : 0,
+      error: x.status === 'rejected' ? String(x.reason?.message || 'yanıt vermedi.').slice(0, 160) : undefined
     }))));
     const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
     if (relevantCount >= 6 || collected.length >= 8) break;
@@ -566,7 +585,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         if (teamNeedle && normText(item.title + ' ' + item.snippet).includes(teamNeedle)) score += 5;
       }
       // Genel araştırmada ilgisiz başlıkları yalnızca uzun oldukları için kaynak kabul etme.
-      if (questionTerms.length && match.matches === 0) continue;
+      // Birden fazla anlamlı terim varsa en az ikisi eşleşmeli. Tek terimli sorularda
+      // tek eşleşme kabul edilir; genel "2026/web/araştır" kelimeleri zaten çıkarıldı.
+      const requiredMatches = questionTerms.length >= 2 ? 2 : 1;
+      if (questionTerms.length && match.matches < requiredMatches) continue;
       const key = u.origin + u.pathname;
       const previous = unique.get(key);
       if (!previous || score > previous.score) unique.set(key, { ...item, score, relevanceMatches: match.matches });
@@ -628,7 +650,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
     const titleMatches = relevance(item).matches;
-    return { ...item, bodyMatches, verifiedRelevance: bodyMatches > 0 || titleMatches > 0 };
+    const requiredMatches = questionTerms.length >= 2 ? 2 : 1;
+    return { ...item, bodyMatches, verifiedRelevance: questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches };
   }).filter(item => item.verifiedRelevance)
     .sort((a, b) => (b.bodyMatches * 3 + b.score) - (a.bodyMatches * 3 + a.score))
     .slice(0, 5);
