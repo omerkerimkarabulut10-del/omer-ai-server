@@ -1220,13 +1220,13 @@ function createServer() {
             }, 45000);
             const verifiedAnswer = checked.choices?.[0]?.message?.content;
             if (typeof verifiedAnswer === 'string' && verifiedAnswer.trim()) {
-              answer = verifiedAnswer.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+              answer = verifiedAnswer.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
             } else {
-              answer += '\\n\\nNot: Kaynak doğrulama aşaması tamamlanamadı; kesin doğrulanamayan ayrıntıları ihtiyatla değerlendir.';
+              answer += '\n\nNot: Kaynak doğrulama aşaması tamamlanamadı; kesin doğrulanamayan ayrıntıları ihtiyatla değerlendir.';
             }
           } catch (verificationError) {
             console.warn('Kaynak doğrulama aşaması başarısız:', verificationError.message);
-            answer += '\\n\\nNot: İkinci kaynak kontrolü şu anda tamamlanamadı; doğrulanamayan ayrıntıları kesin kabul etme.';
+            answer += '\n\nNot: İkinci kaynak kontrolü şu anda tamamlanamadı; doğrulanamayan ayrıntıları kesin kabul etme.';
           }
         }
         send(res, 200, {
