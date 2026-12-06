@@ -170,7 +170,7 @@ function classifyRequest(text) {
   const modernTechOrEntity = /(chatgpt|openai|groq|gemini|google|microsoft|apple|android|iphone|render|github|youtube|tiktok|instagram|whatsapp|playstation|xbox|samsung|realme|honor|windows|linux|ios)/i.test(raw)
     && /(nedir|ne|nasıl|hangisi|özellik|model|sürüm|versiyon|çalışıyor|destekliyor|fiyat|güncelleme|hata|sorun)/i.test(raw);
 
-  const broadFactLookup = /(kimdir|kim bu|kimin|kurucusu|yazarı|yönetmeni|oyuncusu|başkanı|ceo.?su|ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
+  const broadFactLookup = /(nedir|ne demek|ne anlama gelir|kimdir|kim bu|kimin|kurucusu|yazarı|yönetmeni|oyuncusu|başkanı|ceo.?su|ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|tarihçesi|kökeni|kim buldu|kim keşfetti|nasıl çalışır|bilimsel açıklaması|araştırmalar ne diyor|araştırmalar gösteriyor mu|farkı ne|karşılaştır|kıyasla|avantajları|dezavantajları|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
 
   const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || modernTechOrEntity;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
@@ -412,6 +412,38 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+  // Ana araştırma kaynağı: Firecrawl Search. Anahtarsız erişim ücretsizdir fakat IP başına günlük sınırı vardır.
+  const searchFirecrawl = async q => {
+    const response = await fetch('https://api.firecrawl.dev/v2/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', ...headers },
+      body: JSON.stringify({ query: q, limit: 8, country: 'TR' }),
+      signal: AbortSignal.timeout(timeout),
+      redirect: 'follow'
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = payload.error || payload.message || ('HTTP ' + response.status);
+      throw new Error('Firecrawl ' + detail);
+    }
+    if (payload.success === false) throw new Error('Firecrawl: ' + (payload.error || 'arama başarısız.'));
+    const data = payload.data || payload;
+    const rawItems = [
+      ...(Array.isArray(data.web) ? data.web : []),
+      ...(Array.isArray(data.news) ? data.news : []),
+      ...(Array.isArray(data) ? data : [])
+    ];
+    const items = rawItems.map(item => ({
+      title: String(item.title || item.name || '').trim(),
+      url: String(item.url || item.link || '').trim(),
+      snippet: String(item.description || item.snippet || item.text || '').trim().slice(0, 1200),
+      publishedDate: String(item.date || item.publishedDate || item.published_at || item.publishedAt || '').trim(),
+      provider: 'Firecrawl'
+    })).filter(item => item.title && /^https?:\/\//i.test(item.url));
+    if (!items.length) throw new Error('Firecrawl sonuç döndürmedi.');
+    return [...new Map(items.map(item => [item.url, item])).values()].slice(0, 10);
+  };
+
   const searchBing = async q => {
     const response = await fetch('https://www.bing.com/search?format=rss&q=' + encodeURIComponent(q), {
       headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
@@ -472,7 +504,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   // Render ortamında bazı arama servisleri 403/429/timeout döndürüyor.
   // Önce Bing RSS; alternatif servisleri kısa süreli dene.
-  const providers = [searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchYahoo, searchBrave, searchMojeek];
+  const providers = [searchFirecrawl, searchBing, searchDuckDuckGo, searchDuckDuckGoLite, searchYahoo, searchBrave, searchMojeek];
+  const providerNames = ['Firecrawl', 'Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Yahoo', 'Brave', 'Mojeek'];
   const sports = plan?.kind === 'sports_fixtures';
   const stopWords = new Set(['kimdir','kim','nedir','ne','nasıl','nasil','araştır','arastir','hakkında','hakkinda','güncel','guncel','bilgi','bilgisi','son','gelişmeler','gelismeler','kaynak','kaynaklar','güvenilir','guvenilir','the','and','for','with','from','what','who']);
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/).filter(x => x.length >= 3 && !stopWords.has(x)))];
@@ -492,20 +525,24 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   };
   let collected = [];
   let providerErrors = [];
-  for (const q of queries) {
-    const settled = await Promise.allSettled([
-      providers[0](q),
-      ...providers.slice(1).map(search => Promise.race([
-        search(q),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Arama zaman aşımı')), 4500))
-      ]))
-    ]);
+  for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
+    const q = queries[queryIndex];
+    // Firecrawl ücretsiz günlük kotasını korumak için yalnızca ilk arama sorgusunda çağrılır.
+    const activeProviders = queryIndex === 0 ? providers : providers.slice(1);
+    const nameOffset = queryIndex === 0 ? 0 : 1;
+    const settled = await Promise.allSettled(activeProviders.map(search => Promise.race([
+      search(q),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error((search === searchFirecrawl ? 'Firecrawl' : 'Arama') + ' zaman aşımı')),
+        search === searchFirecrawl ? 7500 : 4500
+      ))
+    ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
     collected = [...collected, ...batch];
     providerErrors = [...providerErrors, ...settled.filter(x => x.status === 'rejected')
-      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.'))].slice(0, 12);
+      .map(x => String(x.reason?.message || 'Arama kaynağı yanıt vermedi.'))].slice(0, 14);
     console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
-      name: ['Bing', 'DuckDuckGo', 'DuckDuckGo Lite', 'Yahoo', 'Brave', 'Mojeek'][i],
+      name: providerNames[i + nameOffset],
       ok: x.status === 'fulfilled',
       count: x.status === 'fulfilled' ? x.value.length : 0
     }))));
@@ -564,12 +601,23 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
       const html = (await response.text()).slice(0, 600000);
       const title = decode((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+      const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
+      const dateMeta = metaTags.map(tag => {
+        const name = (tag.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
+        const value = (tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
+        return /published|date|modified|updated|created/i.test(name) ? value : '';
+      }).filter(Boolean);
+      const timeValue = (html.match(/<time\b[^>]*\bdatetime\s*=\s*["']([^"']+)["']/i) || [])[1] || '';
+      const dateValue = dateMeta.find(value => /\d{4}/.test(value)) || timeValue;
+      const publishedDate = dateValue && !Number.isNaN(Date.parse(dateValue))
+        ? new Date(dateValue).toISOString()
+        : (item.publishedDate && !Number.isNaN(Date.parse(item.publishedDate)) ? new Date(item.publishedDate).toISOString() : '');
       const main = (html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i) || [])[1] || html;
       const text = decode(main
         .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
         .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/<[^>]+>/g, ' '));
-      return { ...item, title: title || item.title, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
+      return { ...item, title: title || item.title, publishedDate, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
     } catch (_) {
       return { ...item, pageText: '', pageRead: false };
     }
@@ -590,12 +638,13 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const research = [
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
-    'Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave (ücretsiz açık arama uçları)',
+    'Arama motorları: Firecrawl anahtarsız canlı arama (günlük IP sınırı) + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave yedekleri.',
     'ZORUNLU DOĞRULAMA: Arama özeti tek başına kanıt değildir. Bir olguyu kesin söylemeden önce "Sayfa okundu: Evet" olan kaynağın açılan metninde o olguyu gerçekten bul. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma. En az iki bağımsız sayfa aynı bilgiyi desteklemiyorsa kesin konuşma; doğrulayamadığını belirt. Kaynaklarda farklı doğum tarihi, görev, sayı veya tarih varsa çelişkiyi açıkça yaz ve resmî/ilk el kaynağı öne al. Genel bilginden boşluk doldurma.',
     'Soruyla eşleşen kaynaklar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
       '\nArama özeti: ' + (x.snippet || 'Arama motoru özet vermedi.') +
+      '\nYayın/güncellenme tarihi: ' + (x.publishedDate || 'Sayfada doğrulanabilir tarih bulunamadı.') +
       '\nSayfa okundu: ' + (x.pageRead ? 'Evet' : 'Hayır') +
       '\nİlgililik eşleşmesi: ' + x.bodyMatches +
       '\nAçılan sayfa içeriği: ' + (x.pageRead ? x.pageText : 'Sayfa içeriği okunamadı; bu kaynağı kesin bilgi için kullanma.')
@@ -604,10 +653,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   const value = {
     research,
-    sources: enriched.map(({ title, url, snippet, provider, pageRead, bodyMatches }) => ({
-      title, url, snippet: snippet || '', provider, pageRead, relevant: true, bodyMatches
+    sources: enriched.map(({ title, url, snippet, provider, publishedDate, pageRead, bodyMatches }) => ({
+      title, url, snippet: snippet || '', provider, publishedDate: publishedDate || '', pageRead, relevant: true, bodyMatches
     })),
-    model: 'Bing + DuckDuckGo',
+    model: 'Firecrawl + çoklu yedek arama',
     errors: providerErrors,
     searchQueries: queries,
     grounding: false
@@ -914,8 +963,8 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
-        searchMode: 'multi-provider fallback + 120s cache',
+        searchProvider: 'Firecrawl keyless + Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
+        searchMode: 'Firecrawl primary + multi-provider fallback + date-aware page reading + 120s cache',
         weatherProvider: 'Open-Meteo direct forecast API (no API key)',
         webSearchConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
@@ -1126,7 +1175,7 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Arama motorları: Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
+    console.log('Arama motorları: Firecrawl keyless + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
   });
 }
 
