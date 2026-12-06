@@ -277,7 +277,8 @@ const TURKISH_MONTHS = {
   'temmuz':7,'ağustos':8,'agustos':8,'eylül':9,'eylul':9,'ekim':10,'kasım':11,'kasim':11,'aralık':12,'aralik':12
 };
 function weatherLocationFromQuestion(question) {
-  let value = String(question || '').replace(/[’']/g, ' ');
+  // Türkçe büyük İ harfi / büyük-küçük harf farkı şehir eşleşmesini bozmasın.
+  let value = String(question || '').replace(/[’']/g, ' ').replace(/İ/g, 'i').toLowerCase();
   value = value.replace(/\b\d{1,2}[.\-/]\d{1,2}([.\-/]\d{2,4})?\b/g, ' ');
   value = value.replace(/\b\d{1,2}\s+(ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik)(\s+\d{4})?\b/gi, ' ');
   value = value.replace(/\b(öbür gün|obur gun|yarın|yarin|bugün|bugun|hava durumu|hava nasıl|hava nasil|kaç derece|kac derece|sıcaklık|sicaklik|yağmur yağacak mı|kar yağacak mı|tahmini|tahmin|lütfen|bana|göster|söyle|nedir|nasıl|nasil|weather|forecast|in|for)\b/gi, ' ');
