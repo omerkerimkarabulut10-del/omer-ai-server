@@ -129,14 +129,20 @@ const FACT_LOOKUP_RE = /(kimdir|kim bu|kaç yaşında|hangi takımda oynuyor|ner
 function resolveContextualFollowUp(previousText, currentText) {
   const previous = String(previousText || '').replace(/\s+/g, ' ').trim().replace(/[?!.]+$/, '');
   const current = String(currentText || '').replace(/\s+/g, ' ').trim()
-    .replace(/^(?:peki(?:\s+ya)?|ya\s+peki|bir\s+de|ayrıca|peki\s+sonra)\s+/i, '')
+    .replace(/^(?:peki(?:\s+ya)?|ya\s+peki|bir\s+de|ayrıca|üstelik|sonra|peki\s+sonra|what about|and|also|then)\s+/i, '')
     .replace(/[?!.]+$/, '');
   if (!previous || !current) return String(currentText || '').trim();
-  const topic = previous
-    .replace(/\b(?:ne zaman oynandı|ne zaman oynanmış|ne zaman oynanacak|hangi tarihte oynandı|hangi tarihte oynanacak|kaç kaç bitti|skor ne oldu|sonuç ne oldu|kim kazandı|nerede oynandı|hangi kanalda yayınlandı|ne zaman başladı|ne zaman bitecek|ne kadar sürüyor|kaç yaşında|kimdir|nedir|ne demek|ne anlama geliyor|ne kadar|kaç para|fiyatı ne|son durumu ne|güncel durumu ne)\b.*$/i, '')
-    .replace(/\b(?:söyler misin|söyle|öğrenebilir miyim|biliyor musun|araştırır mısın)\b.*$/i, '')
-    .replace(/\s+/g, ' ').trim();
-  return [topic || previous, current].filter(Boolean).join(' ').slice(0, 2500);
+
+  // Konu çıkarımı alana özel değildir: kişi, yer, kavram, ürün, olay ve önceki
+  // araştırma sorusunun öznesi korunur; yalnızca eski soru kalıbı çıkarılır.
+  let topic = previous
+    .replace(/^(?:bana\s+)?(?:araştır|açıkla|anlat|özetle|karşılaştır|bul|söyle)\s+/i, '')
+    .replace(/\b(?:nedir|ne demek|ne anlama gelir|kimdir|kim bu|kimin|kurucusu kim|yazarı kim|yönetmeni kim|ne zaman( oldu| kuruldu| yayınlandı| yayımlandı| başladı| bitti| oynandı| gerçekleşti)?|hangi tarihte( oldu| gerçekleşti| oynandı| yayınlandı)?|nerede( bulunur| gerçekleşti| oynandı)?|hangi ülkede|hangi şehirde|kaç yaşında|kaç yılında|hangi yıl(da)?|kaç para|fiyatı ne|özellikleri neler|nasıl çalışır|nasıl yapılır|nasıl kullanılır|neden( böyle)?|niçin|niye|doğru mu|gerçek mi|kim kazandı|kaç kaç bitti|skor ne oldu|sonuç ne oldu|ne kadar sürer|kaç tane|hangi model|hangisi daha iyi|farkı ne)\b.*$/i, '')
+    .replace(/\b(?:söyler misin|söyle|öğrenebilir miyim|biliyor musun|araştırır mısın|açıklar mısın|anlatır mısın)\b.*$/i, '')
+    .replace(/[,:;]+$/g, '').replace(/\s+/g, ' ').trim();
+
+  if (!topic) topic = previous;
+  return (topic + ' ' + current).replace(/\s+/g, ' ').trim().slice(0, 2500);
 }
 
 function isContextualFollowUp(text) {
@@ -1071,7 +1077,19 @@ function createServer() {
         const interpretedText = isContextualFollowUp(lastUserText)
           ? resolveContextualFollowUp(previousUserText, lastUserText)
           : lastUserText.slice(0, 2500);
-        const intent = classifyRequest(interpretedText);
+        let intent = classifyRequest(interpretedText);
+        // Önceki konu web araştırması gerektiriyorsa, kısa takip sorusu da aynı
+        // araştırma bağlamında aranır. Spor/sağlık/teknoloji gibi alana bağlanmaz.
+        if (isContextualFollowUp(lastUserText) && !intent.shouldSearch) {
+          const previousIntent = classifyRequest(previousUserText);
+          if (previousIntent.shouldSearch) {
+            intent = {
+              ...previousIntent,
+              shouldSearch: true,
+              kind: previousIntent.kind === 'weather_forecast' ? 'weather_forecast' : 'general_research'
+            };
+          }
+        }
         const task = classifyTask(lastUserText, hasImage);
         const activeModel = chooseModel({ hasImage, text: lastUserText });
         const webEnabled = searchEnabled !== false && search !== false;
