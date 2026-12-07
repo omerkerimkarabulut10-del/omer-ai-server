@@ -126,6 +126,19 @@ const EXPLICIT_RESEARCH_RE = /(araştır|araştir|internette|web.?de|web.?den|ka
 const FRESH_RE = /(bugün|yarın|dün|şu an|şimdi|güncel|en son|en yeni|son dakika|202[5-9]|fiyat|kaç tl|kur|döviz|hava durumu|deprem|skor|puan durumu|fikstür|maç|transfer|seçim sonuç|nüfus|enflasyon|mevcut sürüm|son sürüm|yayınlandı mı|çıktı mı|oldu mu|yaşandı mı)/i;
 const FACT_LOOKUP_RE = /(kimdir|kim bu|kaç yaşında|hangi takımda oynuyor|nerede çalışıyor|hangi şirket|hangi tarihte|ne zaman yayınlandı|ne zaman kuruldu|kaç yılında|kaç para|fiyatı ne|özellikleri neler|ceo.?su kim|başkanı kim|kurucusu kim|yöneticisi kim)/i;
 
+function resolveContextualFollowUp(previousText, currentText) {
+  const previous = String(previousText || '').replace(/\s+/g, ' ').trim().replace(/[?!.]+$/, '');
+  const current = String(currentText || '').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:peki(?:\s+ya)?|ya\s+peki|bir\s+de|ayrıca|peki\s+sonra)\s+/i, '')
+    .replace(/[?!.]+$/, '');
+  if (!previous || !current) return String(currentText || '').trim();
+  const topic = previous
+    .replace(/\b(?:ne zaman oynandı|ne zaman oynanmış|ne zaman oynanacak|hangi tarihte oynandı|hangi tarihte oynanacak|kaç kaç bitti|skor ne oldu|sonuç ne oldu|kim kazandı|nerede oynandı|hangi kanalda yayınlandı|ne zaman başladı|ne zaman bitecek|ne kadar sürüyor|kaç yaşında|kimdir|nedir|ne demek|ne anlama geliyor|ne kadar|kaç para|fiyatı ne|son durumu ne|güncel durumu ne)\b.*$/i, '')
+    .replace(/\b(?:söyler misin|söyle|öğrenebilir miyim|biliyor musun|araştırır mısın)\b.*$/i, '')
+    .replace(/\s+/g, ' ').trim();
+  return [topic || previous, current].filter(Boolean).join(' ').slice(0, 2500);
+}
+
 function isContextualFollowUp(text) {
   const t = String(text || '').toLocaleLowerCase('tr-TR').trim();
   // Önceki mesajdaki konuya gönderme yapan kısa, eksiltili takip soruları.
@@ -1053,10 +1066,11 @@ function createServer() {
 
         const lastUserText = String(conversation[conversation.length - 1].text || '').slice(0, 30000);
         const hasImage = !!(image && image.data);
-        const priorUserContext = isContextualFollowUp(lastUserText)
-          ? (conversation.slice(0, -1).filter(x => x.role === 'user').slice(-1)[0]?.text || '').slice(0, 1200)
-          : '';
-        const interpretedText = [priorUserContext, lastUserText].filter(Boolean).join(' ').slice(-2500);
+        const previousUserText = conversation.slice(0, -1).filter(x => x.role === 'user').slice(-1)[0]?.text || '';
+        // Takip sorularını önceki konudan bağımsız ve anlaşılır bir sorguya dönüştür.
+        const interpretedText = isContextualFollowUp(lastUserText)
+          ? resolveContextualFollowUp(previousUserText, lastUserText)
+          : lastUserText.slice(0, 2500);
         const intent = classifyRequest(interpretedText);
         const task = classifyTask(lastUserText, hasImage);
         const activeModel = chooseModel({ hasImage, text: lastUserText });
