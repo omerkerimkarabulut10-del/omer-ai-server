@@ -296,8 +296,7 @@ function normText(value) {
 
 // Hava durumu: Open-Meteo ücretsizdir, API anahtarı/kota anahtarı gerektirmez.
 const TURKISH_MONTHS = {
-  'ocak':1,'şubat':2,'subat':2,'mart':3,'nisan':4,'mayıs':5,'mayis':5,'haziran':6,
-  'temmuz':7,'ağustos':8,'agustos':8,'eylül':9,'eylul':9,'ekim':10,'kasım':11,'kasim':11,'aralık':12,'aralik':12
+  'ocak':1,'şubat':2,'subat':2,'mart':3,'nisan':4,'mayıs':5,'mayis':5,'haziran':6,  'temmuz':7,'ağustos':8,'agustos':8,'eylül':9,'eylul':9,'ekim':10,'kasım':11,'kasim':11,'aralık':12,'aralik':12
 };
 function weatherLocationFromQuestion(question) {
   // Türkçe büyük İ harfi / büyük-küçük harf farkı şehir eşleşmesini bozmasın.
@@ -556,6 +555,22 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     return [...new Map(items.map(item => [item.url, item])).values()].slice(0, 10);
   };
 
+  // Google News RSS: haber aramasını Google'ın RSS uç noktasından alır.
+  const searchGoogleNews = async q => {
+    const rssUrl = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=tr&gl=TR&ceid=TR:tr';
+    const response = await fetch(rssUrl, { headers, signal: AbortSignal.timeout(10000), redirect: 'follow' });
+    if (!response.ok) throw new Error('Google News RSS HTTP ' + response.status);
+    const xml = await response.text();
+    const readTag = (part, tag) => decode((part.match(new RegExp('<' + tag + '>([\\s\\S]*?)<\\/' + tag + '>', 'i')) || [])[1]);
+    const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map(m => ({
+      title: readTag(m[1], 'title'), url: readTag(m[1], 'link'),
+      snippet: readTag(m[1], 'description'), publishedDate: readTag(m[1], 'pubDate'),
+      provider: 'Google News RSS'
+    })).filter(x => x.title && /^https?:\\/\\//i.test(x.url));
+    if (!items.length) throw new Error('Google News RSS boş sonuç döndürdü.');
+    return [...new Map(items.map(x => [x.url, x])).values()].slice(0, 10);
+  };
+
   const searchBing = async q => {
     const response = await fetch('https://www.bing.com/search?format=rss&q=' + encodeURIComponent(q), {
       headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
@@ -596,7 +611,6 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     }
     return [...new Map(items.map(x => [x.url, x])).values()].slice(0, 12);
   };
-
   const htmlSearch = async (url, q, provider) => {
     const response = await fetch(url + encodeURIComponent(q), {
       headers, signal: AbortSignal.timeout(timeout), redirect: 'follow'
@@ -619,6 +633,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   // Render üzerinde canlı testte Bing RSS sonuç döndürdü; Firecrawl keyless ise hata verdi.
   // Bu nedenle çalışan Bing ilk sırada, Firecrawl ve diğerleri yedek sıradadır.
   const providers = [
+    { name: 'Google News RSS', search: searchGoogleNews },
     { name: 'Chromium tarayıcı', search: searchWithChromium },
     ...(firecrawlKey ? [{ name: 'Firecrawl', search: searchFirecrawl }] : []),
     { name: 'Bing', search: searchBing },
@@ -670,7 +685,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       entry.search(q),
       new Promise((_, reject) => setTimeout(
         () => reject(new Error(entry.name + ' zaman aşımı')),
-        entry.name === 'Chromium tarayıcı' ? 45000 : (entry.name === 'Firecrawl' ? 7500 : 4500)
+        entry.name === 'Chromium tarayıcı' ? 45000 : (entry.name === 'Google News RSS' ? 10000 : (entry.name === 'Firecrawl' ? 7500 : 4500))
       ))
     ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
@@ -896,8 +911,7 @@ function sys(mode, tone, memory, lang, plan, task) {
 - Matematik ve mantıkta işlemleri kontrol et; kodda güvenlik ve hata durumlarını düşün, çalıştırmadığın kodu test edilmiş gibi sunma.
 - Görsel, tablo ve dosyalarda yalnızca gerçekten görünen/okunabilen verileri kullan; belirsiz kısımları tahmin etme.
 - Yazma, çeviri, özetleme ve yaratıcı görevlerde istenen biçim ve tonu koru; gereksiz araştırma ekleme.
-- Basit soruya kısa, karmaşık işe kapsamlı ve düzenli cevap ver. Gereksiz uzatma yapma.
-- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
+- Basit soruya kısa, karmaşık işe kapsamlı ve düzenli cevap ver. Gereksiz uzatma yapma.- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
 - Her yanıttan önce tutarlılık, tarih, birim, isim ve hesap kontrolü yap. Bilmediğin ayrıntıyı uydurma.`;
   prompt += EXTRA[mode] || EXTRA.chat;
   if (LANGS[lang]) prompt += `\nYanıt dili: ${LANGS[lang]}.`;
@@ -1132,8 +1146,8 @@ function createServer() {
         ok: true, model: MODEL, reasoningModel: REASONING_MODEL,
         visionModel: VISION_MODEL, key: !!KEY,
         routing: 'automatic-general-code-reasoning-vision',
-        searchProvider: 'Firecrawl keyless + Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
-        searchMode: 'Firecrawl primary + multi-provider fallback + date-aware page reading + 120s cache',
+        searchProvider: 'Google News RSS + Firecrawl + Chromium Bing + Bing RSS + DuckDuckGo HTML + DuckDuckGo Lite + Mojeek + Yahoo + Brave',
+        searchMode: 'Google News RSS first + multi-provider fallback + date-aware page reading + 120s cache',
         weatherProvider: 'Open-Meteo direct forecast API (no API key)',
         webSearchConfigured: true, memoryMode: 'client-persisted-notes + explicit-memory-instructions'
       });
@@ -1196,8 +1210,7 @@ function createServer() {
               task: 'weather',
               webSearch: { attempted: true, provider: 'Open-Meteo', resultCount: 1, date: weather.date, location: locationLabel(weather.place) }
             });
-          } catch (weatherError) {
-            console.error('Open-Meteo hava durumu hatası:', weatherError.message);
+          } catch (weatherError) {            console.error('Open-Meteo hava durumu hatası:', weatherError.message);
             return send(res, 200, {
               text: 'Hava tahmini servisine şu anda ulaşılamıyor. Biraz sonra tekrar deneyebilirsin; tahmin uydurmayacağım.',
               sources: [],
@@ -1396,7 +1409,7 @@ if (require.main === module) {
     console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
-    console.log('Arama motorları: Firecrawl keyless + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
+    console.log('Arama motorları: Google News RSS + Firecrawl + Chromium Bing + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
   });
 }
 
