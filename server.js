@@ -26,6 +26,7 @@ const MAX_SEARCH_RESULTS = 9;
 const SEARCH_BUDGET_MS = 16000;
 const SEARCH_CACHE_TTL_MS = 120_000;
 const searchCache = new Map();
+let searchBrowserPromise = null;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
@@ -435,6 +436,46 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+  // API anahtarı kullanmadan gerçek Chromium tarayıcısıyla arama sayfasını aç.
+  const searchWithChromium = async q => {
+    let browser;
+    let page;
+    try {
+      const chromium = require('@sparticuz/chromium');
+      const puppeteer = require('puppeteer-core');
+      browser = await puppeteer.launch({
+        args: chromium.args,
+        defaultViewport: { width: 1365, height: 900 },
+        executablePath: await chromium.executablePath(),
+        headless: chromium.headless
+      });
+      page = await browser.newPage();
+      await page.setExtraHTTPHeaders({ 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.7' });
+      page.setDefaultNavigationTimeout(12000);
+      await page.goto('https://www.bing.com/search?q=' + encodeURIComponent(q), {
+        waitUntil: 'domcontentloaded',
+        timeout: 12000
+      });
+      const items = await page.$eval('li.b_algo', nodes => nodes.map(node => {
+        const link = node.querySelector('h2 a');
+        const snippet = node.querySelector('.b_caption p, .b_caption');
+        return {
+          title: (link?.innerText || '').trim(),
+          url: link?.href || '',
+          snippet: (snippet?.innerText || '').trim().slice(0, 1200),
+          provider: 'Chromium tarayıcı (Bing)'
+        };
+      }).filter(item => item.title && /^https?:\/\//i.test(item.url)));
+      if (!items.length) throw new Error('Arama sayfası açıldı ancak sonuç bulunamadı.');
+      return items.slice(0, 10);
+    } catch (error) {
+      throw new Error('Chromium tarayıcı araması: ' + (error?.message || 'başarısız'));
+    } finally {
+      if (page) await page.close().catch(() => {});
+      if (browser) await browser.close().catch(() => {});
+    }
+  };
+
   // Firecrawl: Render gibi proxy/VPN olarak algılanabilen sunucularda anahtarsız erişim reddedilebilir.
   // FIRECRAWL_API_KEY varsa Bearer kimlik doğrulaması kullanılır; anahtar tarayıcıya gönderilmez.
   const firecrawlKey = String(process.env.FIRECRAWL_API_KEY || '').trim();
@@ -538,6 +579,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   // Render üzerinde canlı testte Bing RSS sonuç döndürdü; Firecrawl keyless ise hata verdi.
   // Bu nedenle çalışan Bing ilk sırada, Firecrawl ve diğerleri yedek sıradadır.
   const providers = [
+    { name: 'Chromium tarayıcı', search: searchWithChromium },
     ...(firecrawlKey ? [{ name: 'Firecrawl', search: searchFirecrawl }] : []),
     { name: 'Bing', search: searchBing },
     { name: 'DuckDuckGo', search: searchDuckDuckGo },
@@ -588,7 +630,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       entry.search(q),
       new Promise((_, reject) => setTimeout(
         () => reject(new Error(entry.name + ' zaman aşımı')),
-        entry.name === 'Firecrawl' ? 7500 : 4500
+        entry.name === 'Chromium tarayıcı' ? 12500 : (entry.name === 'Firecrawl' ? 7500 : 4500)
       ))
     ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
