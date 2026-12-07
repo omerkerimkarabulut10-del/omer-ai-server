@@ -562,8 +562,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     if (!response.ok) throw new Error('Google News RSS HTTP ' + response.status);
     const xml = await response.text();
     const readTag = (part, tag) => decode((part.match(new RegExp('<' + tag + '>([\\s\\S]*?)<\\/' + tag + '>', 'i')) || [])[1]);
-    const items = [...xml.matchAll(/<item\\b[^>]*>([\\s\\S]*?)<\\/item>/gi)].map(m => ({
-      title: readTag(m[1], 'title'), url: readTag(m[1], 'link'),
+    const itemBlocks = xml.split('<item>').slice(1).map(part => '<item>' + part.split('</item>')[0] + '</item>');
+    const items = itemBlocks.map(block => ({
+      title: readTag(block, 'title'), url: readTag(m[1], 'link'),
       snippet: readTag(m[1], 'description'), publishedDate: readTag(m[1], 'pubDate'),
       provider: 'Google News RSS'
     })).filter(x => x.title && /^https?:\\/\\//i.test(x.url));
