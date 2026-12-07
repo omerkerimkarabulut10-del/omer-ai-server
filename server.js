@@ -440,15 +440,24 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const searchWithChromium = async q => {
     let browser;
     let page;
+    let stage = 'modül yükleme';
+    const startedAt = Date.now();
+    const mark = next => {
+      stage = next;
+      console.info('[Chromium teşhis] ' + stage + ' | ' + (Date.now() - startedAt) + ' ms');
+    };
     try {
-      // @sparticuz/chromium v158 ESM default exportunu CommonJS'te de çöz.
+      mark('Puppeteer ve Chromium modülleri yükleniyor');
       const chromiumModule = require('@sparticuz/chromium');
       const chromium = chromiumModule.default || chromiumModule;
       const puppeteer = require('puppeteer-core');
       if (typeof chromium.executablePath !== 'function') {
-        throw new Error('Chromium modülü beklenen executablePath() fonksiyonunu sunmuyor. Yüklenen paket dışa aktarımı: ' + Object.keys(chromiumModule || {}).join(', '));
+        throw new Error('Chromium modülü executablePath() sunmuyor. Dışa aktarımlar: ' + Object.keys(chromiumModule || {}).join(', '));
       }
+
+      mark('Chromium çalıştırılabilir dosyası hazırlanıyor');
       const executablePath = await chromium.executablePath();
+      mark('Chromium tarayıcısı başlatılıyor');
       browser = await puppeteer.launch({
         args: await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
         defaultViewport: chromium.defaultViewport || { width: 1365, height: 900 },
@@ -456,14 +465,20 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         headless: 'shell',
         timeout: 30000
       });
+
+      mark('Yeni sekme hazırlanıyor');
       page = await browser.newPage();
       await page.setExtraHTTPHeaders({ 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.7' });
-      page.setDefaultNavigationTimeout(12000);
+      page.setDefaultNavigationTimeout(20000);
+
+      mark('Bing arama sayfası açılıyor');
       await page.goto('https://www.bing.com/search?q=' + encodeURIComponent(q), {
         waitUntil: 'domcontentloaded',
-        timeout: 12000
+        timeout: 20000
       });
-      const items = await page.$$eval('li.b_algo', nodes => nodes.map(node => {
+
+      mark('Bing sonuçları okunuyor');
+      const items = await page.$eval('li.b_algo', nodes => nodes.map(node => {
         const link = node.querySelector('h2 a');
         const snippet = node.querySelector('.b_caption p, .b_caption');
         return {
@@ -473,10 +488,12 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
           provider: 'Chromium tarayıcı (Bing)'
         };
       }).filter(item => item.title && /^https?:\/\//i.test(item.url)));
-      if (!items.length) throw new Error('Arama sayfası açıldı ancak sonuç bulunamadı.');
+      if (!items.length) throw new Error('Bing sayfası açıldı ancak sonuç seçicisiyle sonuç bulunamadı.');
+      console.info('[Chromium teşhis] BAŞARILI | ' + items.length + ' sonuç | ' + (Date.now() - startedAt) + ' ms');
       return items.slice(0, 10);
     } catch (error) {
-      throw new Error('Chromium tarayıcı araması: ' + (error?.message || 'başarısız'));
+      console.error('[Chromium teşhis] BAŞARISIZ | aşama: ' + stage + ' | ' + (Date.now() - startedAt) + ' ms | ' + (error?.stack || error?.message || error));
+      throw new Error('Chromium aşaması (' + stage + '): ' + (error?.message || 'başarısız'));
     } finally {
       if (page) await page.close().catch(() => {});
       if (browser) await browser.close().catch(() => {});
@@ -637,7 +654,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       entry.search(q),
       new Promise((_, reject) => setTimeout(
         () => reject(new Error(entry.name + ' zaman aşımı')),
-        entry.name === 'Chromium tarayıcı' ? 12500 : (entry.name === 'Firecrawl' ? 7500 : 4500)
+        entry.name === 'Chromium tarayıcı' ? 30000 : (entry.name === 'Firecrawl' ? 7500 : 4500)
       ))
     ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
