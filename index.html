@@ -150,7 +150,7 @@ pre,.ch{direction:ltr;unicode-bidi:isolate;text-align:left}
 </aside><div id="bk"></div>
 <div id="main">
  <header><button class="ib" id="burger" type="button" aria-label="Menüyü aç veya kapat">☰</button><h1>ÖMER AI</h1><span class="sp"></span>
- <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • TR</button>
+ <button class="chip" id="tone" type="button"><span class="dot" style="background:#a855f7"></span><span id="tn">Arkadaş canlısı</span> • <span id="langBadge">TR</span></button>
 <button id="profile" type="button" aria-label="Hesap" title="Hesap">👤</button><button class="ib" id="menu" type="button" aria-label="Ayarlar" title="Ayarlar"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.6 2.8-1.4-.5a7.8 7.8 0 0 1-1.6.9l-.2 1.5h-3.3l-.2-1.5a7.8 7.8 0 0 1-1.6-.9l-1.4.5-1.6-2.8 1.1-.9a7.4 7.4 0 0 1 0-1.9l-1.1-.9 1.6-2.8 1.4.5a7.8 7.8 0 0 1 1.6-.9l.2-1.5h3.3l.2 1.5a7.8 7.8 0 0 1 1.6.9l1.4-.5 1.6 2.8-1.1.9a7.4 7.4 0 0 1 0 1.9Z"/></svg></button></header>
  <div id="chat">
   <div id="search-status" role="status" aria-live="polite">Web'de hızlıca araştırıp kaynakları kontrol ediyor…</div>
@@ -438,7 +438,7 @@ function renderStudioBox(){}
 function render(){
   const c=cur(),L=c?c.msgs:[];
   $('#in').placeholder=MODES[S.mode][3];
-  $('#tn').textContent=S.tone;
+  $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU'}[LG]||'EN');
   $('#wel').style.display=L.length?'none':'flex';
   $('#msgs').innerHTML=L.map(x=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\n/g,'<br>')}</div>`
    :`<div class="m a">${x.load?'<span class="dots"><i></i><i></i><i></i></span>':md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}</div>`).join('');
@@ -633,7 +633,7 @@ const at=k=>(A[LG]||A.en)[k]||A.en[k]||k;
 function getAuthSession(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch{return null}}
 function setAuthSession(v){authSession=v;try{v?localStorage.setItem(AUTH_KEY,JSON.stringify(v)):localStorage.removeItem(AUTH_KEY)}catch{}updateProfileButton()}
 function updateProfileButton(){const u=authSession?.user;const displayName=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();const label=displayName||String(u?.email||'Ö').trim();$('#profile').textContent=u?(Array.from(label)[0]||'Ö').toLocaleUpperCase():'👤';$('#profile').title=displayName?(displayName+' · '+(u?.email||'')):(u?.email||at('account'))}
- function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();title.textContent=name?'Hoş Geldin '+name+'!':"Ömer AI'e Hoş Geldiniz";subtitle.textContent=name?'Bugün ne yapmak istersin, '+name+'? Ders, araştırma, kodlama ve daha fazlası burada.':'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'}
+ function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();const copy={tr:{welcome:'Hoş Geldin',guest:"Ömer AI'e Hoş Geldiniz",named:'Bugün ne yapmak istersin, NAME? Ders, araştırma, kodlama ve daha fazlası burada.',guestSub:'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'},en:{welcome:'Welcome',guest:'Welcome to Ömer AI',named:'What would you like to do today, NAME? Lessons, research, coding and more are here.',guestSub:'One smart chat for lessons, research, coding, image analysis and everyday questions.'},de:{welcome:'Willkommen',guest:'Willkommen bei Ömer AI',named:'Was möchtest du heute tun, NAME? Lernen, Recherche und Programmieren – alles an einem Ort.',guestSub:'Ein intelligenter Chat für Lernen, Recherche, Programmierung und alltägliche Fragen.'},es:{welcome:'Bienvenido',guest:'Bienvenido a Ömer AI',named:'¿Qué te gustaría hacer hoy, NAME? Aquí tienes estudio, investigación y programación.',guestSub:'Un chat inteligente para estudiar, investigar, programar y resolver preguntas cotidianas.'},fr:{welcome:'Bienvenue',guest:'Bienvenue sur Ömer AI',named:'Que souhaites-tu faire aujourd’hui, NAME ? Études, recherche et programmation sont ici.',guestSub:'Un chat intelligent pour étudier, rechercher, programmer et poser des questions.'},ar:{welcome:'مرحبًا',guest:'مرحبًا بك في Ömer AI',named:'ماذا تريد أن تفعل اليوم، NAME؟ الدراسة والبحث والبرمجة والمزيد هنا.',guestSub:'محادثة ذكية واحدة للدراسة والبحث والبرمجة والأسئلة اليومية.'},ru:{welcome:'Добро пожаловать',guest:'Добро пожаловать в Ömer AI',named:'Что хочешь сделать сегодня, NAME? Учёба, исследования и программирование — здесь.',guestSub:'Один умный чат для учёбы, исследований, программирования и повседневных вопросов.'}};const c=copy[LG]||copy.en;title.textContent=name?c.welcome+' '+name+'!':c.guest;subtitle.textContent=name?c.named.replace('NAME',name):c.guestSub;}
 async function getAuthConfig(){if(authConfig)return authConfig;try{const r=await fetch('/api/auth/config');authConfig=await r.json()}catch{authConfig={configured:false}}return authConfig}
 async function authRequest(path,body){const cfg=await getAuthConfig();if(!cfg?.configured)throw new Error(at('setup'));const r=await fetch(cfg.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:cfg.anonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||'Account request failed');return d}
 async function startGoogleLogin(){
@@ -728,7 +728,7 @@ $('#mic').onclick=()=>{if(!SR)return dlg('Ses tanıma','Bu tarayıcı sesle yazm
  rec.onend=()=>{rec=null;$('#mic').classList.remove('on')};$('#mic').classList.add('on');rec.start()};
 fetch('/api/health').then(r=>r.json()).then(d=>{if(!d.key){$('#st').innerHTML='<span class="dot off"></span>Anahtar yok';trAll()}}).catch(()=>{$('#st').innerHTML='<span class="dot off"></span>Çevrimdışı';trAll()});
 
-if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
+applyLang();if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
 </script>
 </body>
 </html>
