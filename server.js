@@ -478,17 +478,33 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       });
 
       mark('Bing sonuçları okunuyor');
-      const items = await page.$$eval('li.b_algo', nodes => nodes.map(node => {
-        const link = node.querySelector('h2 a');
-        const snippet = node.querySelector('.b_caption p, .b_caption');
-        return {
-          title: (link?.innerText || '').trim(),
-          url: link?.href || '',
-          snippet: (snippet?.innerText || '').trim().slice(0, 1200),
-          provider: 'Chromium tarayıcı (Bing)'
-        };
-      }).filter(item => item.title && /^https?:\/\//i.test(item.url)));
-      if (!items.length) throw new Error('Bing sayfası açıldı ancak sonuç seçicisiyle sonuç bulunamadı.');
+      await page.waitForSelector('#b_results', { timeout: 8000 }).catch(() => {});
+      const items = await page.evaluate(() => {
+        const primary = [...document.querySelectorAll('#b_results li.b_algo, #b_results .b_algo, li.b_algo')];
+        const headings = [...document.querySelectorAll('#b_results h2, main h2')];
+        const roots = primary.length
+          ? primary
+          : headings.map(h => h.closest('li') || h.parentElement).filter(Boolean);
+        return [...new Set(roots)].map(node => {
+          const link = node.querySelector('h2 a[href], a[href]');
+          const snippet = node.querySelector('.b_caption p, .b_caption, p');
+          return {
+            title: (link?.innerText || node.querySelector('h2')?.innerText || '').trim(),
+            url: link?.href || '',
+            snippet: (snippet?.innerText || '').trim().slice(0, 1200),
+            provider: 'Chromium tarayıcı (Bing)'
+          };
+        }).filter(item => item.title && /^https?:\/\//i.test(item.url));
+      });
+      if (!items.length) {
+        const pageInfo = await page.evaluate(() => ({
+          title: document.title,
+          url: location.href,
+          excerpt: (document.body?.innerText || '').slice(0, 500)
+        })).catch(() => ({}));
+        console.warn('[Chromium teşhis] Bing sonuç bulunamadı; sayfa bilgisi:', JSON.stringify(pageInfo));
+        throw new Error('Bing sayfası açıldı ancak sonuç bulunamadı; sayfa başlığı: ' + (pageInfo.title || 'bilinmiyor'));
+      }
       console.info('[Chromium teşhis] BAŞARILI | ' + items.length + ' sonuç | ' + (Date.now() - startedAt) + ' ms');
       return items.slice(0, 10);
     } catch (error) {
@@ -654,7 +670,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       entry.search(q),
       new Promise((_, reject) => setTimeout(
         () => reject(new Error(entry.name + ' zaman aşımı')),
-        entry.name === 'Chromium tarayıcı' ? 30000 : (entry.name === 'Firecrawl' ? 7500 : 4500)
+        entry.name === 'Chromium tarayıcı' ? 45000 : (entry.name === 'Firecrawl' ? 7500 : 4500)
       ))
     ])));
     const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
