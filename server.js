@@ -564,8 +564,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const readTag = (part, tag) => decode((part.match(new RegExp('<' + tag + '>([\\s\\S]*?)<\\/' + tag + '>', 'i')) || [])[1]);
     const itemBlocks = xml.split('<item>').slice(1).map(part => '<item>' + part.split('</item>')[0] + '</item>');
     const items = itemBlocks.map(block => ({
-      title: readTag(block, 'title'), url: readTag(m[1], 'link'),
-      snippet: readTag(m[1], 'description'), publishedDate: readTag(m[1], 'pubDate'),
+      title: readTag(block, 'title'), url: readTag(block, 'link'),
+      snippet: readTag(block, 'description'), publishedDate: readTag(block, 'pubDate'),
       provider: 'Google News RSS'
     })).filter(x => x.title && /^https?:\\/\\//i.test(x.url));
     if (!items.length) throw new Error('Google News RSS boş sonuç döndürdü.');
