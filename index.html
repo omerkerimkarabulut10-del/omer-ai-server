@@ -448,6 +448,8 @@ function render(){
   renderStudioBox();
   $('#chat').scrollTop=1e9;
   trAll();
+  // Keep the welcome copy synchronized after every render and language change.
+  if(typeof renderWelcomeGreeting==='function') renderWelcomeGreeting();
 }
 
 function fit(){const e=$('#in');e.style.height='auto';e.style.height=Math.min(e.scrollHeight,160)+'px'}
