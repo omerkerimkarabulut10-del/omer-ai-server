@@ -441,13 +441,20 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     let browser;
     let page;
     try {
-      const chromium = require('@sparticuz/chromium');
+      // @sparticuz/chromium v158 ESM default exportunu CommonJS'te de çöz.
+      const chromiumModule = require('@sparticuz/chromium');
+      const chromium = chromiumModule.default || chromiumModule;
       const puppeteer = require('puppeteer-core');
+      if (typeof chromium.executablePath !== 'function') {
+        throw new Error('Chromium modülü beklenen executablePath() fonksiyonunu sunmuyor. Yüklenen paket dışa aktarımı: ' + Object.keys(chromiumModule || {}).join(', '));
+      }
+      const executablePath = await chromium.executablePath();
       browser = await puppeteer.launch({
-        args: chromium.args,
-        defaultViewport: { width: 1365, height: 900 },
-        executablePath: await chromium.executablePath(),
-        headless: chromium.headless
+        args: await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
+        defaultViewport: chromium.defaultViewport || { width: 1365, height: 900 },
+        executablePath,
+        headless: 'shell',
+        timeout: 30000
       });
       page = await browser.newPage();
       await page.setExtraHTTPHeaders({ 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.7' });
