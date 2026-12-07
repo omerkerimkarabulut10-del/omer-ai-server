@@ -567,7 +567,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       title: readTag(block, 'title'), url: readTag(block, 'link'),
       snippet: readTag(block, 'description'), publishedDate: readTag(block, 'pubDate'),
       provider: 'Google News RSS'
-    })).filter(x => x.title && /^https?:\\/\\//i.test(x.url));
+    })).filter(x => x.title && (x.url.startsWith('https://') || x.url.startsWith('http://')));
     if (!items.length) throw new Error('Google News RSS boş sonuç döndürdü.');
     return [...new Map(items.map(x => [x.url, x])).values()].slice(0, 10);
   };
