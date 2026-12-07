@@ -463,7 +463,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         waitUntil: 'domcontentloaded',
         timeout: 12000
       });
-      const items = await page.$eval('li.b_algo', nodes => nodes.map(node => {
+      const items = await page.$$eval('li.b_algo', nodes => nodes.map(node => {
         const link = node.querySelector('h2 a');
         const snippet = node.querySelector('.b_caption p, .b_caption');
         return {
