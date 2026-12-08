@@ -776,7 +776,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     } catch (_) {}
   }
 
-  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, isNewsQuery ? 36 : MAX_SEARCH_RESULTS);
+  const items = [...unique.values()].sort((a, b) => (isNewsQuery ? Number(a.provider === 'Google News RSS') - Number(b.provider === 'Google News RSS') : 0) || (b.score - a.score)).slice(0, isNewsQuery ? 36 : MAX_SEARCH_RESULTS);
   if (!items.length || (sports && !items.some(x => x.score >= 8))) {
     throw new Error('Arama motorları soruyla eşleşen, kullanılabilir kaynak bulamadı. ' + providerErrors.join(' | '));
   }
@@ -836,12 +836,13 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/<[^>]+>/g, ' '));
       return { ...item, title: title || item.title, url: finalUrl, originalSearchUrl: item.url, directLink, storyPage, publisher: item.publisher || finalHost, publishedDate, pageText: text.slice(0, 3200), pageRead: storyPage && text.length > 500 };
-    } catch (_) {
-      return { ...item, pageText: '', pageRead: false };
+    } catch (error) {
+      return { ...item, pageText: '', pageRead: false, readError: String(error?.message || error).slice(0, 180) };
     }
   };
 
   const opened = await Promise.all(items.slice(0, isNewsQuery ? 30 : 7).map(readPage));
+  if (isNewsQuery) console.info('Haber sayfa okuma sonuçları:', JSON.stringify(opened.map(x => ({ provider: x.provider, url: x.url, pageRead: x.pageRead === true, readError: x.readError || '', title: x.title || '' }))));
   const enriched = opened.map(item => {
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
