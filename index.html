@@ -229,7 +229,36 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
 if(!MODES[S.mode])S.mode='chat';
 if(!Array.isArray(S.mem))S.mem=[];
 S.mem=S.mem.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean).slice(-40);
-const save=()=>{try{S.chats=S.chats.slice(0,100);localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+let cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncReady=false;
+const save=()=>{
+ try{S.chats=S.chats.slice(0,100);localStorage.setItem(K,JSON.stringify(S))}catch(e){}
+ if(cloudSyncReady&&authSession?.access_token){clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>syncCloudData(false),1200)}
+};
+async function syncCloudData(initial=false){
+ const token=authSession?.access_token;if(!token||cloudSyncBusy)return;cloudSyncBusy=true;
+ try{
+  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  if(initial){
+   const response=await fetch('/api/account/data',{headers:{Authorization:'Bearer '+token}});
+   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Bulut sohbetleri yüklenemedi.');
+   const cloud=result.data;
+   if(cloud&&Array.isArray(cloud.chats)){
+    const merged=new Map();
+    [...cloud.chats,...S.chats].forEach(chat=>{if(!chat||!chat.id)return;const key=String(chat.id),old=merged.get(key);if(!old||(chat.msgs||[]).length>(old.msgs||[]).length)merged.set(key,chat)});
+    S.chats=[...merged.values()].sort((a,b)=>Number(b.id)-Number(a.id)).slice(0,100);
+    S.mem=[...new Set([...(cloud.memory||[]),...(S.mem||[])])].slice(-40);
+    if(!S.cur||!S.chats.some(c=>String(c.id)===String(S.cur)))S.cur=S.chats[0]?.id||null;
+    try{localStorage.setItem(K,JSON.stringify(S))}catch{}render();
+   }
+   cloudSyncReady=true;
+   await fetch('/api/account/data',{method:'PUT',headers,body:JSON.stringify({chats:S.chats,memory:S.mem})});
+  }else{
+   const response=await fetch('/api/account/data',{method:'PUT',headers,body:JSON.stringify({chats:S.chats,memory:S.mem})});
+   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||'Bulut eşitleme başarısız.');
+  }
+ }catch(error){console.warn('ÖMER AI bulut eşitleme:',error.message)}
+ finally{cloudSyncBusy=false}
+}
 function addMemoryNote(value){
   const note=String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
   if(!note)return false;
@@ -685,6 +714,7 @@ async function handleOAuthCallback(){
  }
  const expiresIn=Number(params.get('expires_in')||3600);
  setAuthSession({access_token:accessToken,refresh_token:params.get('refresh_token')||'',token_type:params.get('token_type')||'bearer',expires_in:expiresIn,expires_at:Math.floor(Date.now()/1000)+expiresIn,user});
+ cloudSyncReady=false;syncCloudData(true);
  history.replaceState(null,'',location.pathname+location.search);
  renderWelcomeGreeting();
  fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+accessToken}}).catch(()=>{});
@@ -710,7 +740,7 @@ async function accountDialog(){
     <button id="auth-forgot" type="button" class="muted" style="display:block;margin:2px 0 12px auto;background:none;border:0;padding:4px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button>
     <div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div>
    </div>`;
-  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
+  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
    $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
     let signupMode=false;
    $('#auth-signup').onclick=()=>{if(!signupMode){signupMode=true;$('#auth-name-wrap').style.display='block';$('#auth-name').required=true;$('#auth-signup').textContent='Kaydı tamamla';$('#auth-name').focus();return}submitAuth('signup')};
@@ -749,7 +779,7 @@ $('#mic').onclick=()=>{if(!SR)return dlg('Ses tanıma','Bu tarayıcı sesle yazm
  rec.onend=()=>{rec=null;$('#mic').classList.remove('on')};$('#mic').classList.add('on');rec.start()};
 fetch('/api/health').then(r=>r.json()).then(d=>{if(!d.key){$('#st').innerHTML='<span class="dot off"></span>Anahtar yok';trAll()}}).catch(()=>{$('#st').innerHTML='<span class="dot off"></span>Çevrimdışı';trAll()});
 
-authSession=getAuthSession();applyLang();if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
+authSession=getAuthSession();if(authSession?.access_token){cloudSyncReady=false;syncCloudData(true)}applyLang();if(!cur())newChat(true);else if(cur().msgs.length)newChat(true);render();renderWelcomeGreeting();updateProfileButton();
 const syncAppHeight=()=>{const h=window.visualViewport?.height||window.innerHeight;document.documentElement.style.setProperty('--omer-app-height',Math.round(h)+'px')};
 syncAppHeight();window.addEventListener('resize',syncAppHeight,{passive:true});window.visualViewport?.addEventListener('resize',syncAppHeight,{passive:true});window.visualViewport?.addEventListener('scroll',syncAppHeight,{passive:true});
 </script>
