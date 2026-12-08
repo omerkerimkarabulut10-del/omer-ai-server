@@ -669,7 +669,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const newsStopWords = new Set(['bugun','bugün','neler','olmus','olmuş','oldu','haber','haberler','haberi','gundem','gündem','son','dakika','gelismeler','gelişmeler','turkiye','türkiye','dunya','dünya','olaylar','olay']);
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/)
     .filter(x => x.length >= 3 && !/^20\d{2}$/.test(x) && !/^\d+$/.test(x) && !stopWords.has(x) && (!isNewsQuery || !newsStopWords.has(x))))];
-  if (!questionTerms.length) {
+  if (!questionTerms.length && !isNewsQuery) {
     throw new Error('Araştırılacak konu net değil. Hangi kişi, olay, ürün veya konuyu araştırmamı istediğini yazar mısın?');
   }
   const relevance = item => {
