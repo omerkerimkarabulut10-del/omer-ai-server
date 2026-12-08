@@ -774,7 +774,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       const finalUrl = response.url || current;
       const finalHost = (() => { try { return new URL(finalUrl).hostname.toLowerCase(); } catch (_) { return ''; } })();
       const finalPath = (() => { try { return new URL(finalUrl).pathname; } catch (_) { return '/'; } })();
-      const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost) && finalPath.length > 1;
+      const pathParts = finalPath.split('/').filter(Boolean);
+      const genericPath = /^(haberler?|gundem|güncel|son-dakika|sondakika|news|latest|kategori|category|arama|search|etiket|tag|yazarlar?|authors?)$/i.test(pathParts[pathParts.length - 1] || '');
+      const blockedNewsHost = /(^|\.)(wikipedia\.org|instagram\.com|facebook\.com|tiktok\.com|youtube\.com|x\.com|twitter\.com)$/i.test(finalHost);
       const type = response.headers.get('content-type') || '';
       if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
       const html = (await response.text()).slice(0, 600000);
@@ -790,12 +792,21 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       const publishedDate = dateValue && !Number.isNaN(Date.parse(dateValue))
         ? new Date(dateValue).toISOString()
         : (item.publishedDate && !Number.isNaN(Date.parse(item.publishedDate)) ? new Date(item.publishedDate).toISOString() : '');
-      const main = (html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i) || [])[1] || html;
+      const mainMatch = html.match(/<(?:main|article)\b[^>]*>([\s\S]*?)<\/(?:main|article)>/i);
+      const articleSignal = /<article\b/i.test(html) ||
+        /"@type"\s*:\s*"(?:NewsArticle|Article|ReportageNewsArticle)"/i.test(html) ||
+        /<meta\b[^>]*(?:property|name)=["']og:type["'][^>]*content=["']article["']/i.test(html);
+      const storyTitle = (title || item.title || '').trim();
+      const genericTitle = /^(güncel haberler|guncel haberler|son dakika haberleri|haberler|gündem|gundem|ana sayfa|homepage|instagram|vikipedi|wikipedia)(?:\s*[-|:].*)?$/i.test(storyTitle);
+      const storyPage = !blockedNewsHost && !genericPath && pathParts.length >= 2 &&
+        articleSignal && storyTitle.length >= 18 && !genericTitle;
+      const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost) && storyPage;
+      const main = mainMatch ? mainMatch[1] : html;
       const text = decode(main
         .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
         .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/<[^>]+>/g, ' '));
-      return { ...item, title: title || item.title, url: finalUrl, originalSearchUrl: item.url, directLink, publisher: item.publisher || finalHost, publishedDate, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
+      return { ...item, title: title || item.title, url: finalUrl, originalSearchUrl: item.url, directLink, storyPage, publisher: item.publisher || finalHost, publishedDate, pageText: text.slice(0, 3200), pageRead: storyPage && text.length > 500 };
     } catch (_) {
       return { ...item, pageText: '', pageRead: false };
     }
@@ -811,7 +822,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     // sayfa düzenleri nedeniyle iki birebir kelime eşleşmesi şartı koyma.
     // İlgililik eşleşmesi + sayfa metni birlikte değerlendirilir.
     const verifiedRelevance = isNewsQuery
-      ? (item.pageRead === true && item.directLink === true && (questionTerms.length === 0 || bodyMatches >= 1 || titleMatches >= 1))
+      ? (item.pageRead === true && item.directLink === true && item.storyPage === true &&
+         (questionTerms.length === 0 || bodyMatches >= 1 || titleMatches >= 1))
       : (questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches || (item.pageRead && item.score >= 8));
     return { ...item, bodyMatches, verifiedRelevance };
   }).filter(item => item.verifiedRelevance)
@@ -823,7 +835,10 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       return acc;
     }, []);
   if (!enriched.length) {
-    throw new Error('Bulunan sayfalar soruyla ilgili içerik doğrulaması sağlayamadı.');
+    throw new Error('Gerçek haber makalesi niteliğinde, açılıp okunabilen kaynak bulunamadı. Ana sayfa, kategori, sosyal medya ve ansiklopedi sayfaları haber kaynağı sayılmadı.');
+  }
+  if (isNewsQuery && (enriched.length < 3 || new Set(enriched.map(x => { try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, ''); } catch (_) { return ''; } })).size < 2)) {
+    throw new Error('Günlük haber özeti için en az 3 ayrı haber makalesi ve 2 farklı yayıncı bulunamadı. Bulunan sayfalar güvenilir özet için yeterli değil.');
   }
   const research = [
     'Araştırılan soru: ' + question,
