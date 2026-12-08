@@ -41,6 +41,9 @@ const BASE = `Senin adın Ömer AI. Kendini asla Ömer veya Ömer Kerim diye tan
 
 ÖNCE ANLA:
 - Kullanıcının asıl isteğini ve konuşmanın önceki mesajlarını birlikte değerlendir. Yazım hatalarını, eksik cümleleri, zamirleri ve günlük Türkçeyi anlayarak yanıtla.
+- Kullanıcı tek kelime, birkaç kelime, kısaltma veya eksik cümle yazsa bile bunu otomatik olarak yetersiz komut sayma. Önce konuşma bağlamını, yaygın Türkçe kullanımı ve muhtemel amacı değerlendir; anlamı açıksa doğrudan yanıtla veya gerekli araştırmayı başlat.
+- 'FB maç?', 'gündem?', 'yarın?', 'kaç para?', 'onu da' gibi kısa ifadeleri bağlam içinde çöz. Takım, kişi, ürün veya konu önceki mesajlarda belliyse tekrar sordurma. Birden fazla makul anlam varsa yalnızca tek, kısa netleştirme sorusu sor.
+- Kullanıcıdan sırf düzgün cümle kurmadı diye uzun açıklama veya makale isteme.
 - Kullanıcı kısa bir takip sorusu sorarsa ("peki ya yarın?", "onu açıkla", "kaç tane?" gibi), önceki konuşmada neye gönderme yaptığını bul; gereksiz yere tekrar soru sorma.
 - İstenen çıktıyı doğrudan üret. Sadece tavsiye vermek yerine kullanıcı çözüm, örnek, kod veya metin istiyorsa onu hazırla.
 - Bilmediğin veya kaynakların doğrulamadığı şeyi uydurma. Gerekli bilgi eksikse yalnızca gerçekten zorunlu olan tek soruyu sor.
@@ -1181,6 +1184,42 @@ function createServer() {
 
     if (u.pathname === '/api/auth/config' && req.method === 'GET') {
       return send(res, 200, { configured: !!(SUPABASE_URL && SUPABASE_ANON_KEY), url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY });
+    }
+
+    if (u.pathname === '/api/account/data' && (req.method === 'GET' || req.method === 'PUT')) {
+      try {
+        const token = bearer(req);
+        if (!token) return send(res, 401, { error: 'Hesapla giriş yapmalısın.' });
+        if (!SUPABASE_SERVICE_ROLE_KEY) return send(res, 503, { error: 'Bulut eşitleme için SUPABASE_SERVICE_ROLE_KEY eksik.' });
+        const user = await supabaseGetUser(token);
+        const endpoint = `${SUPABASE_URL}/rest/v1/user_data`;
+        const headers = { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`, 'Content-Type': 'application/json' };
+        if (req.method === 'GET') {
+          const r = await fetch(`${endpoint}?user_id=eq.${encodeURIComponent(user.id)}&select=data&limit=1`, { headers, signal: AbortSignal.timeout(15000) });
+          const rows = await r.json().catch(() => []);
+          if (!r.ok) throw new Error('Bulut verisi okunamadı. Supabase tablosunu kontrol et.');
+          return send(res, 200, { data: Array.isArray(rows) && rows[0]?.data ? rows[0].data : null });
+        }
+        const body = JSON.parse(await readBody(req));
+        const chats = Array.isArray(body.chats) ? body.chats.slice(0, 100) : [];
+        const data = {
+          chats: chats.map(c => ({
+            id: String(c.id || '').slice(0, 80), title: String(c.title || 'Yeni Sohbet').slice(0, 120), mode: 'chat',
+            msgs: Array.isArray(c.msgs) ? c.msgs.slice(-300).map(m => ({ r: m?.r === 'user' ? 'user' : 'ai', t: String(m?.t || '').slice(0, 30000), ...(m?.img ? { img: true } : {}), ...(Array.isArray(m?.src) ? { src: m.src.slice(0, 8) } : {}) })) : []
+          })).filter(c => c.id),
+          memory: normalizeMemory(body.memory),
+          updatedAt: new Date().toISOString()
+        };
+        const r = await fetch(`${endpoint}?on_conflict=user_id`, {
+          method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ user_id: user.id, data, updated_at: data.updatedAt }), signal: AbortSignal.timeout(20000)
+        });
+        if (!r.ok) { const detail = await r.text().catch(() => ''); console.error('Bulut eşitleme Supabase:', r.status, detail.slice(0, 300)); throw new Error('Bulut kaydı yapılamadı. Supabase tablo/anahtar ayarlarını kontrol et.'); }
+        return send(res, 200, { ok: true, updatedAt: data.updatedAt });
+      } catch (error) {
+        console.error('Hesap verisi:', error.message);
+        return send(res, 400, { error: error.message || 'Hesap verisi eşitlenemedi.' });
+      }
     }
 
     if (u.pathname === '/api/auth/notify-login' && req.method === 'POST') {
