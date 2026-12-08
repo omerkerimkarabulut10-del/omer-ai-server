@@ -691,30 +691,59 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   };
   let collected = [];
   let providerErrors = [];
-  for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
-    const q = queries[queryIndex];
-    // Firecrawl ücretsiz günlük kotasını korumak için yalnızca ilk arama sorgusunda çağrılır.
-    const activeProviders = (queryIndex === 0 || sports) ? providers : providers.filter(x => x.name !== 'Firecrawl');
-    const settled = await Promise.allSettled(activeProviders.map(entry => Promise.race([
+  if (isNewsQuery) {
+    // Günlük haber sorularında tek sorgunun sonuçlarına takılma.
+    // Google News ve Bing her sorguda çalışır; Firecrawl kotası yalnızca ilk sorguda kullanılır.
+    const newsProviders = providers.filter(x => ['Google News RSS', 'Bing'].includes(x.name) || x.name === 'Firecrawl');
+    const tasks = queries.flatMap((q, queryIndex) => {
+      const active = newsProviders.filter(x => queryIndex === 0 || x.name !== 'Firecrawl');
+      return active.map(entry => ({ q, entry, queryIndex }));
+    });
+    const settled = await Promise.allSettled(tasks.map(({ q, entry }) => Promise.race([
       entry.search(q),
       new Promise((_, reject) => setTimeout(
         () => reject(new Error(entry.name + ' zaman aşımı')),
-        entry.name === 'Chromium tarayıcı' ? 45000 : (entry.name === 'Google News RSS' ? 10000 : (entry.name === 'Firecrawl' ? 7500 : 4500))
+        entry.name === 'Google News RSS' ? 9000 : (entry.name === 'Firecrawl' ? 7500 : 6000)
       ))
     ])));
-    const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
-    collected = [...collected, ...batch];
-    providerErrors = [...providerErrors, ...settled.map((x, i) => x.status === 'rejected'
-      ? activeProviders[i].name + ': ' + String(x.reason?.message || 'yanıt vermedi.')
-      : null).filter(Boolean)].slice(0, 14);
-    console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
-      name: activeProviders[i].name,
-      ok: x.status === 'fulfilled',
-      count: x.status === 'fulfilled' ? x.value.length : 0,
-      error: x.status === 'rejected' ? String(x.reason?.message || 'yanıt vermedi.').slice(0, 160) : undefined
+    for (let i = 0; i < settled.length; i++) {
+      const result = settled[i];
+      const task = tasks[i];
+      if (result.status === 'fulfilled') collected.push(...result.value);
+      else providerErrors.push(task.entry.name + ' [' + task.q + ']: ' + String(result.reason?.message || 'yanıt vermedi.'));
+    }
+    console.info('Haber arama sağlayıcıları:', JSON.stringify(settled.map((result, i) => ({
+      provider: tasks[i].entry.name,
+      query: tasks[i].q,
+      ok: result.status === 'fulfilled',
+      count: result.status === 'fulfilled' ? result.value.length : 0,
+      error: result.status === 'rejected' ? String(result.reason?.message || 'yanıt vermedi.').slice(0, 140) : undefined
     }))));
-    const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
-    if (sports ? relevantCount >= 4 : (relevantCount >= 6 || collected.length >= 8)) break;
+  } else {
+    for (let queryIndex = 0; queryIndex < queries.length; queryIndex++) {
+      const q = queries[queryIndex];
+      const activeProviders = (queryIndex === 0 || sports) ? providers : providers.filter(x => x.name !== 'Firecrawl');
+      const settled = await Promise.allSettled(activeProviders.map(entry => Promise.race([
+        entry.search(q),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(entry.name + ' zaman aşımı')),
+          entry.name === 'Chromium tarayıcı' ? 45000 : (entry.name === 'Google News RSS' ? 10000 : (entry.name === 'Firecrawl' ? 7500 : 4500))
+        ))
+      ])));
+      const batch = settled.flatMap(x => x.status === 'fulfilled' ? x.value : []);
+      collected = [...collected, ...batch];
+      providerErrors = [...providerErrors, ...settled.map((x, i) => x.status === 'rejected'
+        ? activeProviders[i].name + ': ' + String(x.reason?.message || 'yanıt vermedi.')
+        : null).filter(Boolean)].slice(0, 14);
+      console.info('Web arama sağlayıcıları:', JSON.stringify(settled.map((x, i) => ({
+        name: activeProviders[i].name,
+        ok: x.status === 'fulfilled',
+        count: x.status === 'fulfilled' ? x.value.length : 0,
+        error: x.status === 'rejected' ? String(x.reason?.message || 'yanıt vermedi.').slice(0, 160) : undefined
+      }))));
+      const relevantCount = collected.filter(x => relevance(x).matches > 0).length;
+      if (sports ? relevantCount >= 4 : (relevantCount >= 6 || collected.length >= 8)) break;
+    }
   }
   const unique = new Map();
   const teamNeedle = normText(plan?.team || '');
@@ -747,7 +776,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     } catch (_) {}
   }
 
-  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, isNewsQuery ? 20 : MAX_SEARCH_RESULTS);
+  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, isNewsQuery ? 36 : MAX_SEARCH_RESULTS);
   if (!items.length || (sports && !items.some(x => x.score >= 8))) {
     throw new Error('Arama motorları soruyla eşleşen, kullanılabilir kaynak bulamadı. ' + providerErrors.join(' | '));
   }
@@ -798,8 +827,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         /<meta\b[^>]*(?:property|name)=["']og:type["'][^>]*content=["']article["']/i.test(html);
       const storyTitle = (title || item.title || '').trim();
       const genericTitle = /^(güncel haberler|guncel haberler|son dakika haberleri|haberler|gündem|gundem|ana sayfa|homepage|instagram|vikipedi|wikipedia)(?:\s*[-|:].*)?$/i.test(storyTitle);
-      const storyPage = !blockedNewsHost && !genericPath && pathParts.length >= 2 &&
-        articleSignal && storyTitle.length >= 18 && !genericTitle;
+      const storyPage = !blockedNewsHost && !genericPath && pathParts.length >= 1 &&
+        (articleSignal || !!mainMatch) && storyTitle.length >= 18 && !genericTitle;
       const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost) && storyPage;
       const main = mainMatch ? mainMatch[1] : html;
       const text = decode(main
@@ -812,7 +841,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     }
   };
 
-  const opened = await Promise.all(items.slice(0, isNewsQuery ? 16 : 7).map(readPage));
+  const opened = await Promise.all(items.slice(0, isNewsQuery ? 30 : 7).map(readPage));
   const enriched = opened.map(item => {
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
