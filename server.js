@@ -273,10 +273,20 @@ function makeSearchPlan(text, intent = classifyRequest(text), now = new Date()) 
     return { kind: intent.kind, today, end, season, squad: intent.squad, scope, team, horizonDays: intent.horizonDays || 30, queries: [...new Set(queries)].slice(0, MAX_SEARCH_QUERIES) };
   }
 
-  // Genel araştırmada aynı soruyu farklı açılardan arar; arama yalnızca sporla sınırlı değildir.
+  // Haber isteklerinde doğal ve kısa soruları somut, tarihli haber aramalarına genişlet.
+  const newsIntent = /(haber|son dakika|gündem|haberleri|haberler|neler olmuş|ne olmuş|ne oldu|neler oldu|gündemde ne var|gündemde neler var|son gelişmeler|gelişmeler neler)/i.test(raw);
   const focus = raw
     .replace(/\b(lütfen|bana|benim için|araştırır mısın|araştır|internetten bul|webde bul|kaynaklarıyla|kaynakları ile|kısaca|özetle)\b/gi, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 180) || raw;
+  if (newsIntent) {
+    const queries = [
+      raw,
+      `Türkiye gündem haberleri ${today}`,
+      `Türkiye son dakika gelişmeleri ${today}`,
+      `Dünya gündem haberleri ${today}`
+    ];
+    return { kind: 'news', today, season, queries: [...new Set(queries.map(cleanSearchText))].filter(Boolean).slice(0, MAX_SEARCH_QUERIES) };
+  }
   const queries = [raw];
   if (FRESH_RE.test(raw) || FACT_LOOKUP_RE.test(raw)) queries.push(`${focus} ${year} güncel bilgi`);
   if (/(şirket|kurum|bakanlık|üniversite|kanun|yönetmelik|resmî|resmi|dokümantasyon|api|javascript|python|html|css|node|groq|render|github)/i.test(raw)) {
@@ -656,8 +666,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   ]);
   // Yıl ve tek başına genel araştırma kelimeleri eşleşme sayılmasın; aksi hâlde
   // "2026" gibi ortak bir kelime Wikipedia/Chrome gibi alakasız sayfaları geçirir.
+  const newsStopWords = new Set(['bugun','bugün','neler','olmus','olmuş','oldu','haber','haberler','haberi','gundem','gündem','son','dakika','gelismeler','gelişmeler','turkiye','türkiye','dunya','dünya','olaylar','olay']);
   const questionTerms = [...new Set(normText(question).split(/[^a-z0-9]+/)
-    .filter(x => x.length >= 3 && !/^20\d{2}$/.test(x) && !/^\d+$/.test(x) && !stopWords.has(x)))];
+    .filter(x => x.length >= 3 && !/^20\d{2}$/.test(x) && !/^\d+$/.test(x) && !stopWords.has(x) && (!isNewsQuery || !newsStopWords.has(x))))];
   if (!questionTerms.length) {
     throw new Error('Araştırılacak konu net değil. Hangi kişi, olay, ürün veya konuyu araştırmamı istediğini yazar mısın?');
   }
@@ -729,14 +740,14 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       // istemek güvenilir sayfaları gereksiz yere eliyordu. Bir güçlü eşleşme yeterli;
       // nihai doğrulamayı açılan sayfa metni ve cevap aşaması yapar.
       const requiredMatches = 1;
-      if (questionTerms.length && match.matches < requiredMatches) continue;
+      if (!isNewsQuery && questionTerms.length && match.matches < requiredMatches) continue;
       const key = u.origin + u.pathname;
       const previous = unique.get(key);
       if (!previous || score > previous.score) unique.set(key, { ...item, score, relevanceMatches: match.matches });
     } catch (_) {}
   }
 
-  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, MAX_SEARCH_RESULTS);
+  const items = [...unique.values()].sort((a, b) => b.score - a.score).slice(0, isNewsQuery ? 20 : MAX_SEARCH_RESULTS);
   if (!items.length || (sports && !items.some(x => x.score >= 8))) {
     throw new Error('Arama motorları soruyla eşleşen, kullanılabilir kaynak bulamadı. ' + providerErrors.join(' | '));
   }
@@ -762,7 +773,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       if (!response || !response.ok) throw new Error('Sayfa açılamadı.');
       const finalUrl = response.url || current;
       const finalHost = (() => { try { return new URL(finalUrl).hostname.toLowerCase(); } catch (_) { return ''; } })();
-      const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost);
+      const finalPath = (() => { try { return new URL(finalUrl).pathname; } catch (_) { return '/'; } })();
+      const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost) && finalPath.length > 1;
       const type = response.headers.get('content-type') || '';
       if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
       const html = (await response.text()).slice(0, 600000);
@@ -789,7 +801,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     }
   };
 
-  const opened = await Promise.all(items.slice(0, 7).map(readPage));
+  const opened = await Promise.all(items.slice(0, isNewsQuery ? 16 : 7).map(readPage));
   const enriched = opened.map(item => {
     const body = normText(item.pageText || '');
     const bodyMatches = questionTerms.filter(term => body.includes(term)).length;
@@ -799,7 +811,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     // sayfa düzenleri nedeniyle iki birebir kelime eşleşmesi şartı koyma.
     // İlgililik eşleşmesi + sayfa metni birlikte değerlendirilir.
     const verifiedRelevance = isNewsQuery
-      ? (item.pageRead === true && item.directLink === true && (bodyMatches >= 1 || titleMatches >= 1))
+      ? (item.pageRead === true && item.directLink === true && (questionTerms.length === 0 || bodyMatches >= 1 || titleMatches >= 1))
       : (questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches || (item.pageRead && item.score >= 8));
     return { ...item, bodyMatches, verifiedRelevance };
   }).filter(item => item.verifiedRelevance)
@@ -837,6 +849,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     'KATI KANIT KURALI: Kaynak metninde açıkça yazmayan tarih, sayı, skor, kişi, görev, turnuva aşaması veya neden-sonuç bilgisini çıkarma. Başlık/snippet tek başına kanıt değildir. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma.',
     'KAYNAK ÖNCELİĞİ: Resmî kurum/organizasyonun kendi sayfası ve birincil belge; sonra bağımsız güvenilir yayın. Aynı haberin kopyalarını bağımsız doğrulama sayma.',
     'ÇELİŞKİ KURALI: Kaynaklar farklı bilgi veriyorsa uyuşmazlığı belirt. Kanıt yetersizse kesin cevap vermek yerine doğrulanamadığını söyle.',
+    'GENEL HABER ÖZETİ KURALI: Kullanıcı yalnızca “Bugün neler olmuş?” veya “Haberler” gibi genel bir soru sorduysa tek bir haberi günün özeti gibi sunma. En az 3 ayrı haber sayfası ve en az 2 farklı yayıncı bulunamazsa aramanın eksik kaldığını açıkça söyle; tek bir genel yayıncı ana sayfasını haber kaynağı sayma.',
     'ÖZEL KURAL: Lig aşaması, eleme turu, play-off, sezon, tarih ve maç günü gibi etiketleri yalnızca kaynağın açık ifadesinden aktar; turnuva adından çıkarım yapma.',
     ...enriched.slice(0, 3).map((x, i) =>
       'KAYNAK ' + (i + 1) + ': ' + x.title +
