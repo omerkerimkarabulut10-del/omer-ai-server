@@ -849,7 +849,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
 
   const value = {
     research: compactResearch,
-    sources: enriched.map(({ title, url, snippet, provider, publishedDate, pageRead, bodyMatches }) => ({
+    sources: enriched.map(({ title, url, snippet, provider, publisher, directLink, originalSearchUrl, publishedDate, pageRead, bodyMatches }) => ({
       title, url, snippet: snippet || '', provider, publisher: publisher || '', publishedDate: publishedDate || '', pageRead, directLink: directLink === true, originalSearchUrl: originalSearchUrl || '', relevant: true, bodyMatches
     })),
     model: 'Firecrawl + çoklu yedek arama',
