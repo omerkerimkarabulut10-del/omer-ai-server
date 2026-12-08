@@ -415,6 +415,7 @@ async function isSafePublicUrl(value) {
 
 
 async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS) {
+  const isNewsQuery = /(haber|son dakika|gündem|öne çıkan|haberleri|haberler)/i.test(String(question || ''));
   const cacheKey = cleanSearchText(question).toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) return { ...cached.value, cached: true };
@@ -566,6 +567,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     const items = itemBlocks.map(block => ({
       title: readTag(block, 'title'), url: readTag(block, 'link'),
       snippet: readTag(block, 'description'), publishedDate: readTag(block, 'pubDate'),
+      publisher: decode((block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i) || [])[1]),
       provider: 'Google News RSS'
     })).filter(x => x.title && (x.url.startsWith('https://') || x.url.startsWith('http://')));
     if (!items.length) throw new Error('Google News RSS boş sonuç döndürdü.');
@@ -758,6 +760,9 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         break;
       }
       if (!response || !response.ok) throw new Error('Sayfa açılamadı.');
+      const finalUrl = response.url || current;
+      const finalHost = (() => { try { return new URL(finalUrl).hostname.toLowerCase(); } catch (_) { return ''; } })();
+      const directLink = !!finalHost && !/(^|\.)news\.google\.com$/i.test(finalHost);
       const type = response.headers.get('content-type') || '';
       if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
       const html = (await response.text()).slice(0, 600000);
@@ -778,7 +783,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
         .replace(/<(script|style|noscript|svg|nav|footer|header|aside|form)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
         .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/<[^>]+>/g, ' '));
-      return { ...item, title: title || item.title, publishedDate, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
+      return { ...item, title: title || item.title, url: finalUrl, originalSearchUrl: item.url, directLink, publisher: item.publisher || finalHost, publishedDate, pageText: text.slice(0, 3200), pageRead: text.length > 120 };
     } catch (_) {
       return { ...item, pageText: '', pageRead: false };
     }
@@ -793,13 +798,18 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     // Arama motoru sonuçlarını açıp okuyoruz; Türkçe kelime biçimleri ve
     // sayfa düzenleri nedeniyle iki birebir kelime eşleşmesi şartı koyma.
     // İlgililik eşleşmesi + sayfa metni birlikte değerlendirilir.
-    const verifiedRelevance = questionTerms.length === 0 ||
-      bodyMatches >= requiredMatches || titleMatches >= requiredMatches ||
-      (item.pageRead && item.score >= 8);
+    const verifiedRelevance = isNewsQuery
+      ? (item.pageRead === true && item.directLink === true && (bodyMatches >= 1 || titleMatches >= 1))
+      : (questionTerms.length === 0 || bodyMatches >= requiredMatches || titleMatches >= requiredMatches || (item.pageRead && item.score >= 8));
     return { ...item, bodyMatches, verifiedRelevance };
   }).filter(item => item.verifiedRelevance)
     .sort((a, b) => (b.bodyMatches * 3 + b.score) - (a.bodyMatches * 3 + a.score))
-    .slice(0, 5);
+    .reduce((acc, item) => {
+      if (!isNewsQuery) { if (acc.length < 5) acc.push(item); return acc; }
+      let host = ''; try { host = new URL(item.url).hostname.toLowerCase().replace(/^www\./, ''); } catch (_) {}
+      if (host && !acc.some(x => { try { return new URL(x.url).hostname.toLowerCase().replace(/^www\./, '') === host; } catch (_) { return false; } }) && acc.length < 5) acc.push(item);
+      return acc;
+    }, []);
   if (!enriched.length) {
     throw new Error('Bulunan sayfalar soruyla ilgili içerik doğrulaması sağlayamadı.');
   }
@@ -807,7 +817,8 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
     'Araştırılan soru: ' + question,
     'Araştırma zamanı: ' + localNowText(),
     'Arama motorları: ' + (firecrawlKey ? 'Firecrawl API anahtarlı arama + ' : '') + 'Bing RSS ve diğer erişilebilen yedek kaynaklar.',
-    'ZORUNLU DOĞRULAMA: Arama özeti tek başına kanıt değildir. Bir olguyu kesin söylemeden önce "Sayfa okundu: Evet" olan kaynağın açılan metninde o olguyu gerçekten bul. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma. En az iki bağımsız sayfa aynı bilgiyi desteklemiyorsa kesin konuşma; doğrulayamadığını belirt. Kaynaklarda farklı doğum tarihi, görev, sayı veya tarih varsa çelişkiyi açıkça yaz ve resmî/ilk el kaynağı öne al. Genel bilginden boşluk doldurma.',
+    'ZORUNLU DOĞRULAMA: Arama özeti tek başına kanıt değildir. Bir olguyu kesin söylemeden önce "Sayfa okundu: Evet" olan kaynağın açılan metninde o olguyu gerçekten bul. Sayfa okunamadıysa o kaynağı iddia doğrulamak için kullanma. En az iki bağımsız sayfa aynı bilgiyi desteklemiyorsa kesin konuşma; doğrulayamadığını belirt. Kaynaklarda farklı tarih veya bilgi varsa çelişkiyi açıkça yaz ve resmî/ilk el kaynağı öne al. Genel bilginden boşluk doldurma.',
+    (isNewsQuery ? 'HABER ÖZEL KURALI: Google News yönlendirme bağlantısını doğrudan haber bağlantısı gibi sunma. Yalnızca açılmış ve yönlendirmesi çözülmüş yayıncı sayfasını kaynak kabul et. Aynı haberin kopyalarını bağımsız kaynak sayma. Yayın tarihi sayfada bulunmuyorsa tarih uydurma. En az iki farklı yayıncıdan doğrulama yoksa bunu açıkça belirt.' : ''),
     'Soruyla eşleşen kaynaklar:',
     ...enriched.map((x, i) =>
       (i + 1) + '. ' + x.title + '\nURL: ' + x.url +
@@ -839,7 +850,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
   const value = {
     research: compactResearch,
     sources: enriched.map(({ title, url, snippet, provider, publishedDate, pageRead, bodyMatches }) => ({
-      title, url, snippet: snippet || '', provider, publishedDate: publishedDate || '', pageRead, relevant: true, bodyMatches
+      title, url, snippet: snippet || '', provider, publisher: publisher || '', publishedDate: publishedDate || '', pageRead, directLink: directLink === true, originalSearchUrl: originalSearchUrl || '', relevant: true, bodyMatches
     })),
     model: 'Firecrawl + çoklu yedek arama',
     errors: providerErrors,
