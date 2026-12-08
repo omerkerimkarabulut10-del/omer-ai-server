@@ -415,7 +415,7 @@ async function isSafePublicUrl(value) {
 
 
 async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_MS) {
-  const isNewsQuery = /(haber|son dakika|gündem|öne çıkan|haberleri|haberler)/i.test(String(question || ''));
+  const isNewsQuery = /(haber|son dakika|gündem|öne çıkan|haberleri|haberler|\bneler olmuş\b|\bne olmuş\b|\bne oldu\b|\bneler oldu\b|\bgündemde ne var\b|\bgündemde neler var\b|\bbugün( dünyada| türkiye'de| türkiyede)? neler\b|\bson gelişmeler\b|\bgelişmeler neler\b)/i.test(String(question || ''));
   const cacheKey = cleanSearchText(question).toLocaleLowerCase('tr-TR');
   const cached = searchCache.get(cacheKey);
   if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) return { ...cached.value, cached: true };
