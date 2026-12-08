@@ -578,6 +578,7 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       title: readTag(block, 'title'), url: readTag(block, 'link'),
       snippet: readTag(block, 'description'), publishedDate: readTag(block, 'pubDate'),
       publisher: decode((block.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i) || [])[1]),
+      publisherUrl: (block.match(/<source\b[^>]*\burl=["']([^"']+)["']/i) || [])[1] || '',
       provider: 'Google News RSS'
     })).filter(x => x.title && (x.url.startsWith('https://') || x.url.startsWith('http://')));
     if (!items.length) throw new Error('Google News RSS boş sonuç döndürdü.');
@@ -809,6 +810,36 @@ async function fastWebSearchResearch(question, plan, timeoutMs = SEARCH_BUDGET_M
       const type = response.headers.get('content-type') || '';
       if (!/text\/html|text\/plain|application\/xhtml\+xml/i.test(type)) throw new Error('Sayfa metin/HTML değil.');
       const html = (await response.text()).slice(0, 600000);
+      // Google News RSS bağlantıları bazen yayıncıya yönlendirmek yerine Google ara sayfası döndürür.
+      // Sayfa içindeki gerçek yayıncı bağlantısını bulup aynı makale okuma akışına aktar.
+      if (/^(?:news\.)?google\.com$/i.test(finalHost)) {
+        const unescapeUrl = value => String(value || '')
+          .replace(/&amp;/g, '&').replace(/\\u003d/gi, '=').replace(/\\u0026/gi, '&')
+          .replace(/\\\//g, '/').trim();
+        const rawLinks = [
+          ...[...html.matchAll(/(?:href|data-n-au|data-url)\s*=\s*["']([^"']+)["']/gi)].map(m => m[1]),
+          ...[...html.matchAll(/https?:\/\/[^\s"'<>\\]+/gi)].map(m => m[0])
+        ].map(unescapeUrl);
+        const publisherHost = (() => { try { return new URL(item.publisherUrl).hostname.toLowerCase().replace(/^www\./, ''); } catch (_) { return ''; } })();
+        const candidates = [...new Set(rawLinks.flatMap(value => {
+          const list = [value];
+          try { const decoded = decodeURIComponent(value); if (decoded !== value) list.push(decoded); } catch (_) {}
+          return list;
+        }).map(value => {
+          try { const u = new URL(value, finalUrl); return /^https?:$/.test(u.protocol) ? u.toString() : ''; } catch (_) { return ''; }
+        }).filter(Boolean))].filter(value => {
+          try {
+            const host = new URL(value).hostname.toLowerCase();
+            return !/(^|\.)(google\.com|googleusercontent\.com|gstatic\.com|googleapis\.com|youtube\.com|instagram\.com|facebook\.com|wikipedia\.org)$/i.test(host);
+          } catch (_) { return false; }
+        });
+        const target = candidates.find(value => publisherHost && new URL(value).hostname.toLowerCase().replace(/^www\./, '') === publisherHost)
+          || candidates.find(value => !/(^|\.)news\.google\.com$/i.test(new URL(value).hostname));
+        if (target && !item.googleNewsResolved) {
+          return readPage({ ...item, url: target, originalSearchUrl: item.originalSearchUrl || item.url, googleNewsResolved: true });
+        }
+        return { ...item, pageText: '', pageRead: false, readError: 'Google News sayfasından yayıncının makale bağlantısı çıkarılamadı.' };
+      }
       const title = decode((html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
       const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
       const dateMeta = metaTags.map(tag => {
