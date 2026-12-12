@@ -738,12 +738,34 @@ async function accountDialog(){
     <label>${esc(at('email'))}<input id="auth-email" type="email" autocomplete="email" placeholder="ornek@mail.com" required></label>
     <label>${esc(at('password'))}<input id="auth-pass" type="password" autocomplete="current-password" minlength="6" placeholder="En az 6 karakter" required></label>
     <button id="auth-forgot" type="button" class="muted" style="display:block;margin:2px 0 12px auto;background:none;border:0;padding:4px 0;text-decoration:underline">${esc(at('forgotPassword'))}</button>
-    <div class="account-actions"><button id="auth-login" class="primary">${esc(at('login'))}</button><button id="auth-signup">${esc(at('create'))}</button></div>
+    <div class="account-actions"><button id="auth-login" type="button" class="primary">${esc(at('login'))}</button><button id="auth-signup" type="button">${esc(at('create'))}</button></div>
    </div>`;
-  async function submitAuth(kind){const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();if(!email||password.length<6||(kind==='signup'&&!name)){dlg(at('account'),at('forgot'),[['OK',accountDialog,1]]);return}try{const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};const d=await authRequest(kind,payload);if(kind==='signup'){if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['OK',accountDialog,1]])}else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['OK',accountDialog,1]]);return}setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}}
-   $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
-    let signupMode=false;
-   $('#auth-signup').onclick=()=>{if(!signupMode){signupMode=true;$('#auth-name-wrap').style.display='block';$('#auth-name').required=true;$('#auth-signup').textContent='Kaydı tamamla';$('#auth-name').focus();return}submitAuth('signup')};
+  let signupMode=false,authBusy=false;
+  async function submitAuth(kind){
+   if(authBusy)return;
+   const email=$('#auth-email').value.trim(),password=$('#auth-pass').value,name=$('#auth-name').value.trim();
+   if(!email){dlg(at('account'),at('enterEmail'),[['Tamam',accountDialog,1]]);$('#auth-email').focus();return}
+   if(password.length<6){dlg(at('account'),'Şifre en az 6 karakter olmalı.',[['Tamam',accountDialog,1]]);$('#auth-pass').focus();return}
+   if(kind==='signup'&&!name){dlg(at('account'),'Lütfen adını yaz.',[['Tamam',accountDialog,1]]);$('#auth-name').focus();return}
+   authBusy=true;const button=kind==='signup'?$('#auth-signup'):$('#auth-login');button.disabled=true;button.textContent='İşleniyor…';
+   try{
+    const payload=kind==='signup'?{email,password,data:{full_name:name,name}}:{email,password};
+    const d=await authRequest(kind,payload);
+    if(kind==='signup'){
+     if(d.access_token&&d.user){setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-signup',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('signupOk'),[['Tamam',accountDialog,1]])}
+     else dlg(at('account'),at('signupOk')+' '+at('confirm'),[['Tamam',accountDialog,1]]);
+     return;
+    }
+    setAuthSession(d);renderWelcomeGreeting();cloudSyncReady=false;syncCloudData(true);fetch('/api/auth/notify-login',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});fetch('/api/auth/welcome',{method:'POST',headers:{Authorization:'Bearer '+d.access_token}}).catch(()=>{});dlg(at('account'),at('loginOk'),[['Tamam',accountDialog,1]]);
+   }catch(e){dlg(at('account'),e.message||'İşlem tamamlanamadı.',[['Tamam',accountDialog,1]])}
+   finally{authBusy=false;if($('#auth-login')){$('#auth-login').disabled=false;$('#auth-login').textContent=at('login')}if($('#auth-signup')){$('#auth-signup').disabled=false;$('#auth-signup').textContent=signupMode?'Kaydı tamamla':at('create')}}
+  }
+  $('#auth-login').onclick=()=>submitAuth('token?grant_type=password');
+  $('#auth-signup').onclick=()=>{
+   if(!signupMode){signupMode=true;$('#auth-name-wrap').style.display='block';$('#auth-name').required=true;$('#auth-signup').textContent='Kaydı tamamla';$('#auth-name').focus();return}
+   submitAuth('signup');
+  };
+  ['auth-email','auth-pass','auth-name'].forEach(id=>$('#'+id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(signupMode)submitAuth('signup');else submitAuth('token?grant_type=password')}}));
    $('#auth-google').onclick=()=>startGoogleLogin();
   $('#auth-forgot').onclick=async()=>{const email=$('#auth-email').value.trim();if(!email){dlg(at('account'),at('enterEmail'),[['OK',accountDialog,1]]);return}try{const cfg=await getAuthConfig();await authRequest('recover?redirect_to='+encodeURIComponent(location.origin+'/'),{email});dlg(at('account'),at('resetSent'),[['OK',accountDialog,1]])}catch(e){dlg(at('account'),e.message,[['OK',accountDialog,1]])}};
  }
