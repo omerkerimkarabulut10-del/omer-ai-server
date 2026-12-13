@@ -522,7 +522,7 @@ function render(){
   $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU'}[LG]||'EN');
   $('#wel').style.display=L.length?'none':'flex';
   $('#msgs').innerHTML=L.map((x,i)=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\\n/g,'<br>')}</div>`
-   :`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>\`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>`).join('');
+   :`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>`).join('');
   if(window.MathJax?.typesetPromise){try{MathJax.typesetClear?.([$('#msgs')]);MathJax.typesetPromise([$('#msgs')]).catch(()=>{});}catch(e){}}
   $('#cnt').textContent=S.chats.length;
   $('#hist').innerHTML=S.chats.map(h=>`<button type="button" class="hi ${h.id===S.cur?'on':''}" data-h="${h.id}">💬 ${esc(h.title)}</button>`).join('');
@@ -577,9 +577,9 @@ async function sendWithText(customText){
   const likelySearch=S.search!==false && shouldShowSearch(t) && !hadImage;
   status.classList.toggle('on',likelySearch);render();
   try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
-   const d=await r.json();if(!r.ok)throw new Error(d.error||'Sunucu hatası');ai.t=String(d.text||'');ai.src=normalizeSources(d);ai.suggestions=Array.isArray(d.webSearch?.searchSuggestions)?d.webSearch.searchSuggestions:[];if(d.webSearch?.error)ai.searchError=d.webSearch.error}
+   const d=await r.json();if(!r.ok)throw new Error(d.error||'Sunucu hatası');ai.t=String(d.text||'');ai.src=normalizeSources(d);ai.webSearch=d.webSearch||{};ai.suggestions=Array.isArray(d.webSearch?.searchSuggestions)?d.webSearch.searchSuggestions:[];if(d.webSearch?.error)ai.searchError=d.webSearch.error}
   catch(e){ai.t='⚠️ '+e.message}
-  ai.steps=likelySearch?['İstek analiz edildi','Web kaynakları tarandı','Bilgiler karşılaştırıldı','Yanıt oluşturuldu']:['İstek analiz edildi','Yanıt oluşturuldu'];
+  const webMeta=ai.webSearch||{};ai.steps=webMeta.attempted?(webMeta.resultCount>0?['İstek analiz edildi','Web kaynakları tarandı','Kaynak bilgileri karşılaştırıldı','Yanıt oluşturuldu']:['İstek analiz edildi','Web araması denendi','Kullanılabilir kaynak bulunamadı','Yanıt oluşturuldu']):['İstek analiz edildi','Yanıt oluşturuldu'];
   delete ai.load;busy=false;$('#go').disabled=false;status.classList.remove('on');save();render();
   if(S.tts&&window.speechSynthesis&&ai.t&&!ai.t.startsWith('⚠️')){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(stripLatex(ai.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,''));u.lang=vl();speechSynthesis.speak(u)}
 }
