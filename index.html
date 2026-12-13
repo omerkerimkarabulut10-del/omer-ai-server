@@ -60,6 +60,23 @@ header h1{font-size:22px}
 .m{padding:12px 16px;border-radius:18px;max-width:92%;overflow-wrap:anywhere;font-size:16px!important}
 .m.u{align-self:flex-end;background:linear-gradient(90deg,#7c3aed,#5b4fe8)}
 .m.a{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}
+.process{margin:0 0 9px;color:var(--mu);font-size:12px}
+.process summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;list-style:none;color:#b9a7f8}
+.process summary::-webkit-details-marker{display:none}
+.process summary:before{content:'›';font-size:17px;transition:transform .2s}
+.process[open] summary:before{transform:rotate(90deg)}
+.process ol{margin:7px 0 2px 18px;padding:0 0 0 8px;border-left:1px solid #51428b}
+.process li{margin:5px 0;padding-left:4px;list-style:none}
+.msg-tools{display:flex;align-items:center;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)}
+.msg-tools button{border:1px solid transparent;background:transparent;color:var(--mu);border-radius:8px;padding:5px 8px;font-size:13px}
+.msg-tools button:hover,.msg-tools button.selected{background:#282044;border-color:#51428b;color:#e9ddff}
+.src-details{margin-top:10px;border-top:1px solid var(--bd);padding-top:9px}
+.src-details summary{cursor:pointer;color:#c4b5fd;font-size:13px;font-weight:700;list-style:none}
+.src-details summary::-webkit-details-marker{display:none}
+.src-details summary:after{content:'⌄';margin-left:7px}
+.src-details[open] summary:after{content:'⌃'}
+.src-details .src{border:0;padding-top:8px;margin-top:0}
+
 .m code{background:#1a1740;padding:1px 6px;border-radius:6px;font-size:.9em}
 .m h4{margin:10px 0 4px;color:#d8b4fe;font-size:1.05em}.m li{margin-left:20px;list-style:disc;margin-bottom:3px}.m a{color:#c4b5fd}
 .im{font-size:13px;opacity:.85;margin-bottom:4px}
@@ -464,14 +481,30 @@ function stripAnswerLinks(text){
 
 function renderSrc(srcs){
   if(!srcs || !srcs.length) return '';
-  return '<div class="src"><div class="src-title">Kaynaklar (' + (srcs.length >= 5 ? '5+' : srcs.length) + ')</div>' + srcs.map(s=>{
-    let host = '';
-    try { host = new URL(s.u).hostname.replace(/^www\./,''); } catch(e) {}
-    const fav = host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : '';
-    const letter = (host || s.t || 'W').charAt(0).toUpperCase();
-    const label = s.t || host || 'Kaynak';
+  const links=srcs.map(s=>{
+    let host='';
+    try{host=new URL(s.u).hostname.replace(/^www\./,'')}catch(e){}
+    const fav=host?`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`:'';
+    const letter=(host||s.t||'W').charAt(0).toUpperCase();
+    const label=s.t||host||'Kaynak';
     return `<a href="${esc(s.u)}" target="_blank" rel="noopener noreferrer"><span class="site-logo">${fav?`<img src="${fav}" alt="${esc(host)}" loading="lazy" onerror="this.remove()">`:''}<span>${esc(letter)}</span></span><span class="stitle">${esc(label)}</span></a>`;
-  }).join('') + '</div>';
+  }).join('');
+  return `<details class="src-details"><summary>🔎 ${srcs.length} web sayfası · Kaynakları göster</summary><div class="src">${links}</div></details>`;
+}
+function renderProcess(x){
+  const steps=Array.isArray(x.steps)&&x.steps.length?x.steps:[];
+  if(!steps.length)return '';
+  return `<details class="process"><summary>Yanıt adımları · ${steps.length}</summary><ol>${steps.map(s=>`<li>✓ ${esc(s)}</li>`).join('')}</ol></details>`;
+}
+function renderMessageTools(x,i){
+  if(x.load)return '';
+  const feedback=x.feedback||'';
+  return `<div class="msg-tools">
+   <button type="button" data-a="speak" data-i="${i}" title="Sesli dinle" aria-label="Sesli dinle">🔊</button>
+   <button type="button" data-a="copymsg" data-i="${i}" title="Kopyala" aria-label="Kopyala">▢</button>
+   <button type="button" data-a="like" data-i="${i}" class="${feedback==='like'?'selected':''}" title="Beğen" aria-label="Beğen">👍</button>
+   <button type="button" data-a="dislike" data-i="${i}" class="${feedback==='dislike'?'selected':''}" title="Beğenme" aria-label="Beğenme">👎</button>
+  </div>`;
 }
 
 function renderSearchSuggestions(items){
@@ -488,8 +521,8 @@ function render(){
   $('#in').placeholder=MODES[S.mode][3];
   $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU'}[LG]||'EN');
   $('#wel').style.display=L.length?'none':'flex';
-  $('#msgs').innerHTML=L.map(x=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\n/g,'<br>')}</div>`
-   :`<div class="m a">${x.load?'<span class="dots"><i></i><i></i><i></i></span>':md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}</div>`).join('');
+  $('#msgs').innerHTML=L.map((x,i)=>x.r==='user'?\`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\\n/g,'<br>')}</div>\`
+   :\`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?\`<div class="im">Web araması notu: ${esc(x.searchError)}</div>\`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>\`).join('');
   if(window.MathJax?.typesetPromise){try{MathJax.typesetClear?.([$('#msgs')]);MathJax.typesetPromise([$('#msgs')]).catch(()=>{});}catch(e){}}
   $('#cnt').textContent=S.chats.length;
   $('#hist').innerHTML=S.chats.map(h=>`<button type="button" class="hi ${h.id===S.cur?'on':''}" data-h="${h.id}">💬 ${esc(h.title)}</button>`).join('');
@@ -546,6 +579,7 @@ async function sendWithText(customText){
   try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
    const d=await r.json();if(!r.ok)throw new Error(d.error||'Sunucu hatası');ai.t=String(d.text||'');ai.src=normalizeSources(d);ai.suggestions=Array.isArray(d.webSearch?.searchSuggestions)?d.webSearch.searchSuggestions:[];if(d.webSearch?.error)ai.searchError=d.webSearch.error}
   catch(e){ai.t='⚠️ '+e.message}
+  ai.steps=likelySearch?['İstek analiz edildi','Web kaynakları tarandı','Bilgiler karşılaştırıldı','Yanıt oluşturuldu']:['İstek analiz edildi','Yanıt oluşturuldu'];
   delete ai.load;busy=false;$('#go').disabled=false;status.classList.remove('on');save();render();
   if(S.tts&&window.speechSynthesis&&ai.t&&!ai.t.startsWith('⚠️')){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(stripLatex(ai.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,''));u.lang=vl();speechSynthesis.speak(u)}
 }
@@ -571,10 +605,30 @@ $('#hist').addEventListener('click',e=>{
 });
 
 document.addEventListener('click',e=>{
- const b=e.target.closest('[data-a]');if(!b)return;const cd=b.closest('.cb').querySelector('code').textContent,a=b.dataset.a;
- if(a==='copy'){navigator.clipboard.writeText(cd);b.textContent=tt('✓ Kopyalandı')}
- if(a==='run'){$('#fr').srcdoc=cd;$('#pv').style.display='flex'}
- if(a==='dl'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([cd],{type:'text/html'}));l.download='proje.html';l.click()}});
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a,codeBox=b.closest('.cb');
+ if(['copy','run','dl'].includes(a)){
+  if(!codeBox)return;const cd=codeBox.querySelector('code')?.textContent||'';
+  if(a==='copy'){navigator.clipboard?.writeText(cd);b.textContent=tt('✓ Kopyalandı')}
+  if(a==='run'){$('#fr').srcdoc=cd;$('#pv').style.display='flex'}
+  if(a==='dl'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([cd],{type:'text/html'}));l.download='proje.html';l.click()}
+  return;
+ }
+ const index=Number(b.dataset.i),chat=cur(),msg=chat?.msgs?.[index];
+ if(!msg||msg.r!=='ai'||msg.load)return;
+ if(a==='like'||a==='dislike'){msg.feedback=msg.feedback===a?'':a;save();render();return}
+ if(a==='copymsg'){navigator.clipboard?.writeText(msg.t).then(()=>{b.textContent='✓'}).catch(()=>{});return}
+ if(a==='speak'){
+  if(!('speechSynthesis' in window)){dlg('Sesli okuma','Bu tarayıcı sesli okumayı desteklemiyor.',[['Tamam',null,1]]);return}
+  if(speechSynthesis.speaking){speechSynthesis.cancel();return}
+  const plain=stripLatex(msg.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'');
+  const utterance=new SpeechSynthesisUtterance(plain);utterance.lang=vl();
+  const voices=speechSynthesis.getVoices(),prefix=utterance.lang.toLowerCase().slice(0,2);
+  const voice=voices.find(v=>v.lang.toLowerCase().startsWith(prefix))||voices.find(v=>v.lang.toLowerCase().startsWith('tr'));
+  if(voice)utterance.voice=voice;
+  speechSynthesis.cancel();speechSynthesis.speak(utterance);
+ }
+});
 
 $('#cl').onclick=()=>{$('#pv').style.display='none';$('#fr').srcdoc=''};
 const closeSb=()=>$('#sb').classList.remove('o');
