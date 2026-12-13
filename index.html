@@ -67,9 +67,12 @@ header h1{font-size:22px}
 .process[open] summary:before{transform:rotate(90deg)}
 .process ol{margin:7px 0 2px 18px;padding:0 0 0 8px;border-left:1px solid #51428b}
 .process li{margin:5px 0;padding-left:4px;list-style:none}
-.msg-tools{display:flex;align-items:center;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)}
-.msg-tools button{border:1px solid transparent;background:transparent;color:var(--mu);border-radius:8px;padding:5px 8px;font-size:13px}
+.msg-tools{display:flex;align-items:center;gap:5px;margin-top:12px;padding-top:9px;border-top:1px solid var(--bd);flex-wrap:wrap}
+.msg-tools button{display:grid;place-items:center;width:34px;height:34px;border:1px solid transparent;background:transparent;color:var(--mu);border-radius:9px;padding:6px}
+.msg-tools button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .msg-tools button:hover,.msg-tools button.selected{background:#282044;border-color:#51428b;color:#e9ddff}
+.msg-tools button:focus-visible{outline:2px solid #a855f7;outline-offset:2px}
+@media(max-width:600px){.msg-tools{gap:3px}.msg-tools button{width:36px;height:36px}}
 .src-details{margin-top:10px;border-top:1px solid var(--bd);padding-top:9px}
 .src-details summary{cursor:pointer;color:#c4b5fd;font-size:13px;font-weight:700;list-style:none}
 .src-details summary::-webkit-details-marker{display:none}
@@ -496,15 +499,22 @@ function renderProcess(x){
   if(!steps.length)return '';
   return `<details class="process"><summary>Yanıt adımları · ${steps.length}</summary><ol>${steps.map(s=>`<li>✓ ${esc(s)}</li>`).join('')}</ol></details>`;
 }
+function toolIcon(name){
+ const paths={
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  like:'<path d="M7 10v11H3V10h4Zm0 10h10.2a2 2 0 0 0 2-1.6l1.4-7A2 2 0 0 0 18.6 9H13l.8-4.1A2.4 2.4 0 0 0 11.5 2L7 10v10Z"/>',
+  dislike:'<path d="M7 14V3H3v11h4Zm0-10h10.2a2 2 0 0 1 2 1.6l1.4 7A2 2 0 0 1 18.6 15H13l.8 4.1a2.4 2.4 0 0 1-2.3 2.9L7 14V4Z"/>',
+  speak:'<path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6M19.5 6.5a9 9 0 0 1 0 11"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 8 6.6 4.1"/>',
+  retry:'<path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 0 2 5"/>'
+ };
+ return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||''}"/></svg>`;
+}
 function renderMessageTools(x,i){
-  if(x.load)return '';
-  const feedback=x.feedback||'';
-  return `<div class="msg-tools">
-   <button type="button" data-a="speak" data-i="${i}" title="Sesli dinle" aria-label="Sesli dinle">🔊</button>
-   <button type="button" data-a="copymsg" data-i="${i}" title="Kopyala" aria-label="Kopyala">▢</button>
-   <button type="button" data-a="like" data-i="${i}" class="${feedback==='like'?'selected':''}" title="Beğen" aria-label="Beğen">👍</button>
-   <button type="button" data-a="dislike" data-i="${i}" class="${feedback==='dislike'?'selected':''}" title="Beğenme" aria-label="Beğenme">👎</button>
-  </div>`;
+ if(x.load)return '';
+ const feedback=x.feedback||'';
+ const btn=(a,label,icon,selected='')=>`<button type="button" data-a="${a}" data-i="${i}" class="${selected}" title="${label}" aria-label="${label}">${toolIcon(icon)}</button>`;
+ return `<div class="msg-tools">${btn('copymsg','Kopyala','copy')}${btn('like','Beğen','like',feedback==='like'?'selected':'')}${btn('dislike','Beğenme','dislike',feedback==='dislike'?'selected':'')}${btn('speak','Sesli oku','speak')}${btn('share','Paylaş','share')}${btn('retry','Yeniden oluştur','retry')}</div>`;
 }
 
 function renderSearchSuggestions(items){
@@ -617,9 +627,25 @@ document.addEventListener('click',e=>{
  const index=Number(b.dataset.i),chat=cur(),msg=chat?.msgs?.[index];
  if(!msg||msg.r!=='ai'||msg.load)return;
  if(a==='like'||a==='dislike'){msg.feedback=msg.feedback===a?'':a;save();render();return}
- if(a==='copymsg'){if(navigator.clipboard)navigator.clipboard.writeText(msg.t).then(()=>{b.textContent='✓'}).catch(()=>{});return}
+ if(a==='copymsg'){
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(msg.t).then(()=>{b.title='Kopyalandı';b.setAttribute('aria-label','Kopyalandı')}).catch(()=>dlg('Kopyalama','Metin kopyalanamadı.',[['Tamam',null,1]]));
+  return;
+ }
+ if(a==='share'){
+  const shareData={title:'ÖMER AI',text:msg.t};
+  if(navigator.share)navigator.share(shareData).catch(()=>{});
+  else if(navigator.clipboard?.writeText)navigator.clipboard.writeText(msg.t).then(()=>dlg('Paylaş','Yanıt paylaşım için panoya kopyalandı.',[['Tamam',null,1]]));
+  return;
+ }
+ if(a==='retry'){
+  const userIndex=chat.msgs.slice(0,index).map((m,j)=>m.r==='user'?j:-1).filter(j=>j>=0).pop();
+  if(userIndex==null)return;
+  const prompt=chat.msgs[userIndex].t;
+  chat.msgs.splice(userIndex);
+  save();render();sendWithText(prompt);return;
+ }
  if(a==='speak'){
-  if(!('speechSynthesis' in window)){dlg('Sesli okuma','Bu tarayıcı sesli okumayı desteklemiyor.',[['Tamam',null,1]]);return}
+  if(!('speechSynthesis' in window)){dlg('Sesli okuma','Bu cihazın tarayıcısı sesli okumayı desteklemiyor.',[['Tamam',null,1]]);return}
   if(speechSynthesis.speaking){speechSynthesis.cancel();return}
   const plain=stripLatex(msg.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'');
   const utterance=new SpeechSynthesisUtterance(plain);utterance.lang=vl();
