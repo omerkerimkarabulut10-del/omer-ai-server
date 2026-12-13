@@ -521,8 +521,8 @@ function render(){
   $('#in').placeholder=MODES[S.mode][3];
   $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU'}[LG]||'EN');
   $('#wel').style.display=L.length?'none':'flex';
-  $('#msgs').innerHTML=L.map((x,i)=>x.r==='user'?\`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\\n/g,'<br>')}</div>\`
-   :\`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?\`<div class="im">Web araması notu: ${esc(x.searchError)}</div>\`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>\`).join('');
+  $('#msgs').innerHTML=L.map((x,i)=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\\n/g,'<br>')}</div>`
+   :`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>\`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>`).join('');
   if(window.MathJax?.typesetPromise){try{MathJax.typesetClear?.([$('#msgs')]);MathJax.typesetPromise([$('#msgs')]).catch(()=>{});}catch(e){}}
   $('#cnt').textContent=S.chats.length;
   $('#hist').innerHTML=S.chats.map(h=>`<button type="button" class="hi ${h.id===S.cur?'on':''}" data-h="${h.id}">💬 ${esc(h.title)}</button>`).join('');
@@ -617,7 +617,7 @@ document.addEventListener('click',e=>{
  const index=Number(b.dataset.i),chat=cur(),msg=chat?.msgs?.[index];
  if(!msg||msg.r!=='ai'||msg.load)return;
  if(a==='like'||a==='dislike'){msg.feedback=msg.feedback===a?'':a;save();render();return}
- if(a==='copymsg'){navigator.clipboard?.writeText(msg.t).then(()=>{b.textContent='✓'}).catch(()=>{});return}
+ if(a==='copymsg'){if(navigator.clipboard)navigator.clipboard.writeText(msg.t).then(()=>{b.textContent='✓'}).catch(()=>{});return}
  if(a==='speak'){
   if(!('speechSynthesis' in window)){dlg('Sesli okuma','Bu tarayıcı sesli okumayı desteklemiyor.',[['Tamam',null,1]]);return}
   if(speechSynthesis.speaking){speechSynthesis.cancel();return}
