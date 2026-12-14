@@ -68,9 +68,9 @@ header h1{font-size:22px}
 .process ol{margin:7px 0 2px 18px;padding:0 0 0 8px;border-left:1px solid #51428b}
 .process li{margin:5px 0;padding-left:4px;list-style:none}
 .msg-tools{display:flex;align-items:center;gap:5px;margin-top:12px;padding-top:9px;border-top:1px solid var(--bd);flex-wrap:wrap}
-.msg-tools button{display:grid;place-items:center;width:34px;height:34px;border:1px solid transparent;background:transparent;color:var(--mu);border-radius:9px;padding:6px}
+.msg-tools button{display:grid;place-items:center;width:36px;height:36px;border:1px solid #514875;background:#211c35;color:#d8ccff;border-radius:10px;padding:6px;opacity:1;cursor:pointer}.msg-tools button.speaking{background:#6d28d9;border-color:#a78bfa;color:#fff}
 .msg-tools button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.msg-tools button:hover,.msg-tools button.selected{background:#282044;border-color:#51428b;color:#e9ddff}
+.msg-tools button:hover,.msg-tools button.selected{background:#33265a;border-color:#8b5cf6;color:#fff}
 .msg-tools button:focus-visible{outline:2px solid #a855f7;outline-offset:2px}
 @media(max-width:600px){.msg-tools{gap:3px}.msg-tools button{width:36px;height:36px}}
 .src-details{margin-top:10px;border-top:1px solid var(--bd);padding-top:9px}
@@ -469,9 +469,20 @@ for(const [source,...values] of EXTRA_T){ANY[source]=source;NEW_CODES.forEach((c
 const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||(D.en&&D.en[s])||s);
 const vl=()=>({tr:'tr-TR',en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'})[LG]||navigator.language||'tr-TR';
 const tr1=v=>{const k=ANY[v];return k?(LG==='tr'?k:((D[LG]&&D[LG][k])||(D.en&&D.en[k])||k)):null};
-let omerAudio=null,omerAudioUrl=null;
-function browserSpeech(plain,locale=vl()){
+let omerAudio=null,omerAudioUrl=null,omerUtterance=null,omerSpeechActive=false,omerActiveButton=null;
+function setSpeechButton(button,active){
+ if(button){button.classList.toggle('speaking',!!active);button.setAttribute('aria-label',active?tt('Durdur'):tt('Sesli oku'));button.title=active?tt('Durdur'):tt('Sesli oku')}
+}
+function stopOmerSpeech(){
+ if(omerAudio){omerAudio.pause();omerAudio.currentTime=0;omerAudio.onended=null;omerAudio.onerror=null;omerAudio=null}
+ if(window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.resume()}
+ omerSpeechActive=false;
+ if(omerActiveButton)setSpeechButton(omerActiveButton,false);
+ omerActiveButton=null;omerUtterance=null;
+}
+function browserSpeech(plain,locale=vl(),button=null){
  if(!('speechSynthesis' in window))throw new Error('Bu cihazda tarayıcı seslendirmesi desteklenmiyor.');
+ stopOmerSpeech();
  const synth=window.speechSynthesis;
  const utterance=new SpeechSynthesisUtterance(plain);
  utterance.lang=locale;
@@ -480,7 +491,12 @@ function browserSpeech(plain,locale=vl()){
  const voice=voices.find(v=>v.lang.toLowerCase()===String(locale).toLowerCase())
   ||voices.find(v=>v.lang.toLowerCase().startsWith(prefix+'-'));
  if(voice)utterance.voice=voice;
- utterance.onerror=()=>dlg(tt('Sesli oku'),'Cihazın seslendirme motoru bu dili oynatamadı. Cihaz ayarlarından ilgili dilin ses paketini kontrol et.',[[tt('Tamam'),null,1]]);
+ omerUtterance=utterance;omerSpeechActive=true;omerActiveButton=button;
+ setSpeechButton(button,true);
+ const finish=()=>{if(omerUtterance===utterance){omerSpeechActive=false;omerUtterance=null;setSpeechButton(omerActiveButton,false);omerActiveButton=null;synth.cancel()}};
+ utterance.onend=finish;
+ utterance.onerror=finish;
+ synth.resume();
  synth.speak(utterance);
 }
 function showOmerAudioControls(blob,message){
@@ -493,43 +509,38 @@ function showOmerAudioControls(blob,message){
  dlg(tt('Sesli oku'),message||'Ses hazır. Oynat düğmesine dokun.',[[tt('Kapat'),null,1]]);
  $('#dgb').appendChild(omerAudio);
 }
-async function speakWithOmerVoice(value){
+async function speakWithOmerVoice(value,button=null){
  const plain=stripLatex(String(value||'')).replace(new RegExp('\\x60{3}[\\s\\S]*?\\x60{3}','g'),' kod bloğu ').replace(/[*#\x60?$]/g,'').trim();
  if(!plain)return;
- if((omerAudio&&!omerAudio.paused)||(window.speechSynthesis&&speechSynthesis.speaking)){
-  if(omerAudio){omerAudio.pause();omerAudio.currentTime=0}
-  if(window.speechSynthesis)speechSynthesis.cancel();
-  return;
- }
+ if(omerSpeechActive||omerAudio||window.speechSynthesis?.speaking||window.speechSynthesis?.pending){stopOmerSpeech();return}
  if(LG!=='tr'){
-  try{browserSpeech(plain,vl())}
+  try{browserSpeech(plain,vl(),button)}
   catch(error){dlg(tt('Sesli oku'),error.message||'Seslendirme başlatılamadı.',[[tt('Tamam'),null,1]])}
   return;
  }
  let generatedBlob=null;
+ omerSpeechActive=true;omerActiveButton=button;setSpeechButton(button,true);
  try{
   const response=await fetch('/api/speech',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
+   method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({text:plain,lang:'tr'}),
    signal:AbortSignal.timeout(70000)
   });
   if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Türkçe ses üretilemedi.')}
   generatedBlob=await response.blob();
-  if(!generatedBlob.size)throw new Error('Ses dosyası boş geldi.');
-  if(!generatedBlob.type.includes('audio'))throw new Error('Sunucudan ses yerine farklı bir dosya geldi.');
+  if(!generatedBlob.size||!generatedBlob.type.includes('audio'))throw new Error('Türkçe ses dosyası geçersiz.');
+  if(!omerSpeechActive)return;
   if(omerAudioUrl)URL.revokeObjectURL(omerAudioUrl);
   omerAudioUrl=URL.createObjectURL(generatedBlob);
-  omerAudio=new Audio(omerAudioUrl);
-  omerAudio.preload='auto';
-  omerAudio.onended=()=>{if(omerAudioUrl){URL.revokeObjectURL(omerAudioUrl);omerAudioUrl=null}omerAudio=null};
-  omerAudio.onerror=()=>showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Aşağıdaki Oynat düğmesine dokun.');
-  await omerAudio.play();
+  const audio=new Audio(omerAudioUrl);omerAudio=audio;audio.preload='auto';
+  const finish=()=>{if(omerAudio===audio){omerAudio=null;omerSpeechActive=false;setSpeechButton(omerActiveButton,false);omerActiveButton=null;if(omerAudioUrl){URL.revokeObjectURL(omerAudioUrl);omerAudioUrl=null}}};
+  audio.onended=finish;audio.onerror=()=>{finish();showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Oynat düğmesine dokun.')};
+  await audio.play();
  }catch(error){
-  if(generatedBlob&&generatedBlob.size){
-   showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Aşağıdaki Oynat düğmesine dokun.');
-  }else{
-   try{browserSpeech(plain,'tr-TR')}
+  if(generatedBlob&&generatedBlob.size){omerSpeechActive=false;setSpeechButton(omerActiveButton,false);omerActiveButton=null;showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Oynat düğmesine dokun.')}
+  else{
+   omerSpeechActive=false;setSpeechButton(omerActiveButton,false);omerActiveButton=null;
+   try{browserSpeech(plain,'tr-TR',button)}
    catch(fallbackError){dlg(tt('Sesli oku'),error.message||fallbackError.message||'Ses üretilemedi.',[[tt('Tamam'),null,1]])}
   }
  }
@@ -683,7 +694,7 @@ function toolIcon(name){
 function renderMessageTools(x,i){
  if(x.load)return '';
  const feedback=x.feedback||'';
- const btn=(a,label,icon,selected='')=>`<button type="button" data-a="${a}" data-i="${i}" class="${selected}" title="${label}" aria-label="${label}">${toolIcon(icon)}</button>`;
+ const btn=(a,label,icon,selected='')=>`<button type="button" data-a="${a}" data-i="${i}" class="${selected}${a==='speak'&&omerSpeechActive&&omerActiveButton?.dataset.i===String(i)?' speaking':''}" title="${label}" aria-label="${label}">${toolIcon(icon)}</button>`;
  return `<div class="msg-tools">${btn('copymsg',tt('Kopyala'),'copy')}${btn('like',tt('Beğen'),'like',feedback==='like'?'selected':'')}${btn('dislike',tt('Beğenme'),'dislike',feedback==='dislike'?'selected':'')}${btn('speak',tt('Sesli oku'),'speak')}${btn('share',tt('Paylaş'),'share')}${btn('retry',tt('Yeniden oluştur'),'retry')}</div>`;
 }
 
@@ -815,7 +826,7 @@ document.addEventListener('click',e=>{
   save();render();sendWithText(prompt);return;
  }
  if(a==='speak'){
-  speakWithOmerVoice(msg.t);
+  speakWithOmerVoice(msg.t,b);
  }
 });
 
