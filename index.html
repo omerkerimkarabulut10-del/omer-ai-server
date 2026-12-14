@@ -362,7 +362,7 @@ const T=[
 const BASE_CODES=['en','de','es','fr','ar','ru'],NEW_CODES=['th','he','hi','zh'],CODES=[...BASE_CODES,...NEW_CODES],D={},ANY={};
 CODES.forEach(c=>D[c]={});
 T.forEach(r=>{ANY[r[0]]=r[0];BASE_CODES.forEach((c,i)=>{if(r[i+1]){D[c][r[0]]=r[i+1];ANY[r[i+1]]=r[0]}})});
-const BASE_EXTRA_T=[
+const BASE_EXTRA_T=[\n['Otomatik / Auto','Automatic','Automatisch','Automático','Automatique','تلقائي','Автоматически'],
 ['Beğen','Like','Gefällt mir','Me gusta','J’aime','إعجاب','Нравится'],
 ['Beğenme','Dislike','Gefällt mir nicht','No me gusta','Je n’aime pas','عدم الإعجاب','Не нравится'],
 ['Sesli oku','Read aloud','Vorlesen','Leer en voz alta','Lire à voix haute','اقرأ بصوت عالٍ','Читать вслух'],
@@ -370,7 +370,7 @@ const BASE_EXTRA_T=[
 ['Yeniden oluştur','Regenerate','Neu generieren','Regenerar','Régénérer','إعادة الإنشاء','Создать заново'],
 ['Dil / Language','Language','Sprache','Idioma','Langue','اللغة','Язык'],
 ['Hesap','Account','Konto','Cuenta','Compte','الحساب','Аккаунт'],
-['Hesap ayarları','Account settings','Kontoeinstellungen','Ajustes de cuenta','Paramètres du compte','إعدادات الحساب','Настройки аккаунта'],
+['Hesap ayarları','Account settings','Kontoeinstellungen','Ajustes de cuenta','Paramètres du compte','إعدادات الحساب','Настройки аккаунта'],\n['Otomatik / Auto','อัตโนมัติ','אוטומטי','स्वचालित','自动'],\n['🖼️ Görsel eklendi','🖼️ Image attached','🖼️ แนบรูปภาพแล้ว','🖼️ התמונה צורפה','🖼️ चित्र संलग्न','🖼️ 图片已附加'],\n['✓ Kopyalandı','✓ Copied','✓ คัดลอกแล้ว','✓ הועתק','✓ कॉपी किया गया','✓ 已复制'],\n['Bu tarayıcı sesle yazmayı desteklemiyor. Chrome ile açmayı dene.','This browser does not support voice input. Try Chrome.','เบราว์เซอร์นี้ไม่รองรับการป้อนเสียง ลองใช้ Chrome','הדפדפן הזה אינו תומך בהקלדה קולית. נסו את Chrome.','यह ब्राउज़र वॉइस इनपुट का समर्थन नहीं करता। Chrome आज़माएँ।','此浏览器不支持语音输入，请尝试使用 Chrome。'],
 ['ÖMER AI yanıt hazırlıyor…','ÖMER AI is preparing a reply…','ÖMER AI erstellt eine Antwort…','ÖMER AI está preparando una respuesta…','ÖMER AI prépare une réponse…','ÖMER AI يُحضّر الرد…','ÖMER AI готовит ответ…'],
 ["Web'de hızlıca araştırıp kaynakları kontrol ediyor…",'Searching the web and checking sources…','Das Web wird durchsucht und Quellen werden geprüft…','Buscando en la web y comprobando las fuentes…','Recherche sur le Web et vérification des sources…','جارٍ البحث في الويب والتحقق من المصادر…','Поиск в интернете и проверка источников…'],
 ['Web arama sorguları','Web search queries','Websuchanfragen','Consultas de búsqueda web','Requêtes de recherche web','عبارات البحث على الويب','Поисковые запросы'],
@@ -618,7 +618,7 @@ function render(){
    :`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>`).join('');
   if(window.MathJax?.typesetPromise){try{MathJax.typesetClear?.([$('#msgs')]);MathJax.typesetPromise([$('#msgs')]).catch(()=>{});}catch(e){}}
   $('#cnt').textContent=S.chats.length;
-  $('#hist').innerHTML=S.chats.map(h=>`<button type="button" class="hi ${h.id===S.cur?'on':''}" data-h="${h.id}">💬 ${esc(h.title)}</button>`).join('');
+  $('#hist').innerHTML=S.chats.map(h=>`<button type="button" class="hi ${h.id===S.cur?'on':''}" data-h="${h.id}">💬 ${esc(h.title==='Yeni Sohbet'?tt('Yeni sohbet'):h.title)}</button>`).join('');
   renderStudioBox();
   $('#chat').scrollTop=1e9;
   trAll();
