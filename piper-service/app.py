@@ -45,6 +45,7 @@ def speech(body: SpeechRequest, authorization: str | None = Header(default=None)
         raise HTTPException(status_code=400, detail="Text is empty.")
 
     output_path = None
+    succeeded = False
     try:
         # Queue simultaneous requests instead of loading multiple Piper models at once.
         with SPEECH_LOCK:
@@ -67,16 +68,17 @@ def speech(body: SpeechRequest, authorization: str | None = Header(default=None)
         ):
             raise HTTPException(status_code=502, detail="Piper could not generate audio.")
 
-        return FileResponse(
+        response = FileResponse(
             output_path,
             media_type="audio/wav",
             filename="omer-ai-speech.wav",
             background=BackgroundTask(os.unlink, output_path),
         )
+        succeeded = True
+        return response
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Speech generation timed out.")
     finally:
-        # Successful responses are cleaned up by FileResponse after transmission.
-        if output_path and os.path.exists(output_path):
-            # FileResponse owns the successful file; only remove failed outputs here.
-            pass
+        # FileResponse removes successful files after transmission; clean failed ones here.
+        if not succeeded and output_path and os.path.exists(output_path):
+            os.unlink(output_path)
