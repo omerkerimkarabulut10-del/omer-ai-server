@@ -297,7 +297,7 @@ function parseMemoryCommand(value){
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cur=()=>S.chats.find(c=>c.id===S.cur)||null;
 let LG='tr';
-const LGS=[['auto','Otomatik / Auto'],['tr','Türkçe'],['en','English'],['de','Deutsch'],['es','Español'],['fr','Français'],['ar','العربية'],['ru','Русский']];
+const LGS=[['auto','Otomatik / Auto'],['tr','Türkçe'],['en','English'],['de','Deutsch'],['es','Español'],['fr','Français'],['ar','العربية'],['ru','Русский'],['th','ไทย'],['he','עברית'],['hi','हिन्दी'],['zh','中文']];
 const T=[
 [`Yapay Zekâ & Stüdyo`,`AI & Studio`,`KI & Studio`,`IA y Estudio`,`IA & Studio`,`الذكاء الاصطناعي والاستوديو`,`ИИ и студия`],
 [`＋ Yeni Sohbet`,`＋ New chat`,`＋ Neuer Chat`,`＋ Nuevo chat`,`＋ Nouveau chat`,`＋ محادثة جديدة`,`＋ Новый чат`],
@@ -359,14 +359,73 @@ const T=[
 [`🖼️ Görsel eklendi`,`🖼️ Image attached`,`🖼️ Bild angehängt`,`🖼️ Imagen adjunta`,`🖼️ Image jointe`,`🖼️ تم إرفاق صورة`,`🖼️ Фото прикреплено`],
 [`Görsel analizi`,`Image analysis`,`Bildanalyse`,`Análisis de imagen`,`Analyse d'image`,`تحليل صورة`,`Анализ фото`],
 [`Bu görseli detaylıca analiz et.`,`Analyze this image in detail.`,`Analysiere dieses Bild im Detail.`,`Analiza esta imagen en detalle.`,`Analyse cette image en détail.`,`حلّل هذه الصورة بالتفصيل.`,`Подробно проанализируй это изображение.`]];
-const CODES=['en','de','es','fr','ar','ru'],D={},ANY={};
+const BASE_CODES=['en','de','es','fr','ar','ru'],NEW_CODES=['th','he','hi','zh'],CODES=[...BASE_CODES,...NEW_CODES],D={},ANY={};
 CODES.forEach(c=>D[c]={});
-T.forEach(r=>{ANY[r[0]]=r[0];CODES.forEach((c,i)=>{D[c][r[0]]=r[i+1];ANY[r[i+1]]=r[0]})});
-const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||s);
-const vl=()=>({tr:'tr-TR',en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU'})[S.lang]||navigator.language||'tr-TR';
-const tr1=v=>{const k=ANY[v];return k?(LG==='tr'?k:D[LG][k]):null};
+T.forEach(r=>{ANY[r[0]]=r[0];BASE_CODES.forEach((c,i)=>{if(r[i+1]){D[c][r[0]]=r[i+1];ANY[r[i+1]]=r[0]}})});
+const EXTRA_T=[
+['Yapay Zekâ & Stüdyo','AI และสตูดิโอ','בינה מלאכותית וסטודיו','AI और स्टूडियो','人工智能与工作室'],
+['＋ Yeni Sohbet','＋ แชตใหม่','＋ צ׳אט חדש','＋ नई चैट','＋ 新建聊天'],
+['SOHBET GEÇMİŞİ','ประวัติแชต','היסטוריית צ׳אט','चैट इतिहास','聊天记录'],
+['Hafıza Aktif','เปิดใช้หน่วยความจำ','הזיכרון פעיל','मेमोरी चालू','记忆已开启'],
+['Çevrimiçi','ออนไลน์','מחובר','ऑनलाइन','在线'],
+['Çevrimdışı','ออฟไลน์','לא מחובר','ऑफ़लाइन','离线'],
+["Ömer AI'e Hoş Geldiniz",'ยินดีต้อนรับสู่ Ömer AI','ברוכים הבאים ל-Ömer AI','Ömer AI में आपका स्वागत है','欢迎使用 Ömer AI'],
+['Yapay Zekâ Sohbet','แชต AI','צ׳אט בינה מלאכותית','AI चैट','AI 聊天'],
+['Sohbet','แชต','צ׳אט','चैट','聊天'],
+["Ömer AI'e bir mesaj yazın...",'ส่งข้อความถึง Ömer AI...','כתבו הודעה ל-Ömer AI...','Ömer AI को संदेश लिखें...','给 Ömer AI 发送消息...'],
+['Akıllı Sohbet & Analiz','แชตอัจฉริยะและการวิเคราะห์','צ׳אט חכם וניתוח','स्मार्ट चैट और विश्लेषण','智能聊天与分析'],
+['Sorular sorun, fikir geliştirin, web araması ve hafızalı asistanla sohbet edin.','ถามคำถาม พัฒนาไอเดีย และพูดคุยกับผู้ช่วยที่มีหน่วยความจำและค้นหาเว็บได้','שאלו שאלות, פתחו רעיונות ושוחחו עם עוזר בעל זיכרון וחיפוש ברשת','सवाल पूछें, विचार विकसित करें और वेब खोज व मेमोरी वाले सहायक से बात करें।','提问、拓展想法，并与支持记忆和网页搜索的助手聊天。'],
+['Enter: Gönder • Shift+Enter: Alt satır','Enter: ส่ง • Shift+Enter: ขึ้นบรรทัดใหม่','Enter: שליחה • Shift+Enter: שורה חדשה','Enter: भेजें • Shift+Enter: नई पंक्ति','Enter：发送 • Shift+Enter：换行'],
+['Gönder ➤','ส่ง ➤','שליחה ➤','भेजें ➤','发送 ➤'],
+['Arkadaş canlısı','เป็นกันเอง','ידידותי','मित्रवत','友好'],
+['Profesyonel','มืออาชีพ','מקצועי','पेशेवर','专业'],
+['Kısa & net','สั้นและชัดเจน','קצר וברור','संक्षिप्त और स्पष्ट','简洁明了'],
+['Ayarlar','การตั้งค่า','הגדרות','सेटिंग्स','设置'],
+['Görsel ekle','เพิ่มรูปภาพ','הוספת תמונה','चित्र जोड़ें','添加图片'],
+['Sesle yaz','พิมพ์ด้วยเสียง','הכתבה קולית','आवाज़ से लिखें','语音输入'],
+['Ton','รูปแบบการตอบ','סגנון','लहजा','语气'],
+['Web araması','ค้นหาเว็บ','חיפוש באינטרנט','वेब खोज','网页搜索'],
+['Yanıtı sesli oku','อ่านข้อความตอบกลับ','הקראת התשובה','जवाब ज़ोर से पढ़ें','朗读回复'],
+['Hafızayı sil','ล้างหน่วยความจำ','ניקוי זיכרון','मेमोरी साफ़ करें','清除记忆'],
+['Geçmişi sil','ล้างประวัติ','מחיקת היסטוריה','इतिहास मिटाएँ','清除历史记录'],
+['Tamam','ตกลง','אישור','ठीक है','确定'],
+['Kayıtlı hafıza notu','บันทึกความจำ','הערות זיכרון שמורות','सहेजे गए मेमोरी नोट्स','已保存的记忆'],
+['Tüm sohbetler silinsin mi?','ลบแชตทั้งหมดหรือไม่?','למחוק את כל הצ׳אטים?','क्या सभी चैट मिटाएँ?','删除所有聊天吗？'],
+['Vazgeç','ยกเลิก','ביטול','रद्द करें','取消'],
+['Hepsini sil','ลบทั้งหมด','מחק הכול','सभी मिटाएँ','全部删除'],
+['Hafıza','หน่วยความจำ','זיכרון','मेमोरी','记忆'],
+['Kayıtlı tüm notlar silinsin mi?','ลบบันทึกทั้งหมดหรือไม่?','למחוק את כל ההערות השמורות?','क्या सभी सहेजे गए नोट मिटाएँ?','删除所有已保存的记忆吗？'],
+['Sil','ลบ','מחק','मिटाएँ','删除'],
+['Ses tanıma','การรู้จำเสียง','זיהוי דיבור','वाक् पहचान','语音识别'],
+['Kopyala','คัดลอก','העתקה','कॉपी करें','复制'],
+['İndir','ดาวน์โหลด','הורדה','डाउनलोड','下载'],
+['▶ Çalıştır','▶ เรียกใช้','▶ הפעלה','▶ चलाएँ','▶ 运行'],
+['✕ Kapat','✕ ปิด','✕ סגור','✕ बंद करें','✕ 关闭'],
+['Kapat','ปิด','סגור','बंद करें','关闭'],
+['Görsel analizi','วิเคราะห์รูปภาพ','ניתוח תמונה','चित्र विश्लेषण','图像分析'],
+['Bu görseli detaylıca analiz et.','วิเคราะห์รูปภาพนี้อย่างละเอียด','נתח את התמונה בפירוט','इस चित्र का विस्तार से विश्लेषण करें।','详细分析这张图片。'],
+['ÖMER AI yanıt hazırlıyor…','ÖMER AI กำลังเตรียมคำตอบ…','ÖMER AI מכין תשובה…','ÖMER AI जवाब तैयार कर रहा है…','ÖMER AI 正在准备回复…'],
+["Web'de hızlıca araştırıp kaynakları kontrol ediyor…",'กำลังค้นหาเว็บและตรวจสอบแหล่งข้อมูล…','מחפש ברשת ובודק מקורות…','वेब पर खोजकर स्रोतों की जाँच की जा रही है…','正在搜索网页并核对来源…'],
+['Web arama sorguları','คำค้นหาเว็บ','שאילתות חיפוש','वेब खोज क्वेरी','网页搜索词'],
+['Web araması notu:','หมายเหตุการค้นหาเว็บ:','הערת חיפוש ברשת:','वेब खोज नोट:','网页搜索备注：'],
+['Yanıt adımları','ขั้นตอนการตอบ','שלבי התשובה','जवाब के चरण','回答步骤'],
+['Kaynakları göster','แสดงแหล่งที่มา','הצגת מקורות','स्रोत दिखाएँ','显示来源'],
+['web sayfası','หน้าเว็บ','דף אינטרנט','वेब पेज','个网页'],
+['Beğen','ถูกใจ','אהבתי','पसंद करें','赞'],
+['Beğenme','ไม่ถูกใจ','לא אהבתי','नापसंद करें','踩'],
+['Sesli oku','อ่านออกเสียง','הקראה','आवाज़ में पढ़ें','朗读'],
+['Paylaş','แชร์','שיתוף','शेयर करें','分享'],
+['Yeniden oluştur','สร้างใหม่','יצירה מחדש','फिर से बनाएँ','重新生成'],
+['Dil / Language','ภาษา','שפה','भाषा','语言'],
+['Hesap','บัญชี','חשבון','खाता','账户'],
+['Hesap ayarları','การตั้งค่าบัญชี','הגדרות חשבון','खाता सेटिंग्स','账户设置']
+];
+for(const [source,...values] of EXTRA_T){ANY[source]=source;NEW_CODES.forEach((code,i)=>{const value=values[i];if(value){D[code][source]=value;ANY[value]=source}})}
+const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||(D.en&&D.en[s])||s);
+const vl=()=>({tr:'tr-TR',en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'})[LG]||navigator.language||'tr-TR';
+const tr1=v=>{const k=ANY[v];return k?(LG==='tr'?k:((D[LG]&&D[LG][k])||(D.en&&D.en[k])||k)):null};
 function trAll(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),L=[];let n;while(n=w.nextNode())L.push(n);
- L.forEach(n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|PRE|CODE|TEXTAREA|INPUT)$/.test(p.tagName)||(p.closest('.m')&&!p.closest('.ch,.im')))return;const v=n.nodeValue.trim(),r=tr1(v);if(r&&r!==v)n.nodeValue=n.nodeValue.replace(v,r)});
+ L.forEach(n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|PRE|CODE|TEXTAREA|INPUT)$/.test(p.tagName)||(p.closest('.m')&&!p.closest('.ch,.im,.msg-tools,.process,.src,.src-details')))return;const v=n.nodeValue.trim(),r=tr1(v);if(r&&r!==v)n.nodeValue=n.nodeValue.replace(v,r)});
  document.querySelectorAll('[placeholder],[title]').forEach(e=>['placeholder','title'].forEach(a=>{const v=e.getAttribute(a),r=v&&tr1(v);if(r&&r!==v)e.setAttribute(a,r)}))}
 function applyLang(){const a=S.lang==='auto'?(navigator.language||'en').slice(0,2).toLowerCase():S.lang;LG=a==='tr'||D[a]?a:'en';document.documentElement.lang=LG;document.body.classList.toggle('rtl',LG==='ar');trAll()}
 
@@ -492,12 +551,12 @@ function renderSrc(srcs){
     const label=s.t||host||'Kaynak';
     return `<a href="${esc(s.u)}" target="_blank" rel="noopener noreferrer"><span class="site-logo">${fav?`<img src="${fav}" alt="${esc(host)}" loading="lazy" onerror="this.remove()">`:''}<span>${esc(letter)}</span></span><span class="stitle">${esc(label)}</span></a>`;
   }).join('');
-  return `<details class="src-details"><summary>🔎 ${srcs.length} web sayfası · Kaynakları göster</summary><div class="src">${links}</div></details>`;
+  return `<details class="src-details"><summary>🔎 ${srcs.length} ${tt('web sayfası')} · ${tt('Kaynakları göster')}</summary><div class="src">${links}</div></details>`;
 }
 function renderProcess(x){
   const steps=Array.isArray(x.steps)&&x.steps.length?x.steps:[];
   if(!steps.length)return '';
-  return `<details class="process"><summary>Yanıt adımları · ${steps.length}</summary><ol>${steps.map(s=>`<li>✓ ${esc(s)}</li>`).join('')}</ol></details>`;
+  return `<details class="process"><summary>${tt('Yanıt adımları')} · ${steps.length}</summary><ol>${steps.map(s=>`<li>✓ ${esc(s)}</li>`).join('')}</ol></details>`;
 }
 function toolIcon(name){
  const paths={
@@ -514,14 +573,14 @@ function renderMessageTools(x,i){
  if(x.load)return '';
  const feedback=x.feedback||'';
  const btn=(a,label,icon,selected='')=>`<button type="button" data-a="${a}" data-i="${i}" class="${selected}" title="${label}" aria-label="${label}">${toolIcon(icon)}</button>`;
- return `<div class="msg-tools">${btn('copymsg','Kopyala','copy')}${btn('like','Beğen','like',feedback==='like'?'selected':'')}${btn('dislike','Beğenme','dislike',feedback==='dislike'?'selected':'')}${btn('speak','Sesli oku','speak')}${btn('share','Paylaş','share')}${btn('retry','Yeniden oluştur','retry')}</div>`;
+ return `<div class="msg-tools">${btn('copymsg',tt('Kopyala'),'copy')}${btn('like',tt('Beğen'),'like',feedback==='like'?'selected':'')}${btn('dislike',tt('Beğenme'),'dislike',feedback==='dislike'?'selected':'')}${btn('speak',tt('Sesli oku'),'speak')}${btn('share',tt('Paylaş'),'share')}${btn('retry',tt('Yeniden oluştur'),'retry')}</div>`;
 }
 
 function renderSearchSuggestions(items){
   if(!Array.isArray(items)||!items.length)return '';
   const unique=[...new Set(items.map(x=>String(x||'').trim()).filter(Boolean))].slice(0,5);
   if(!unique.length)return '';
-  return '<div class="src"><div class="src-title">Web arama sorguları</div>'+unique.map(q=>`<a href="https://www.bing.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer"><span class="stitle">${esc(q)}</span></a>`).join('')+'</div>';
+  return '<div class="src"><div class="src-title">'+tt('Web arama sorguları')+'</div>'+unique.map(q=>`<a href="https://www.bing.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer"><span class="stitle">${esc(q)}</span></a>`).join('')+'</div>';
 }
 
 function renderStudioBox(){}
@@ -529,7 +588,7 @@ function renderStudioBox(){}
 function render(){
   const c=cur(),L=c?c.msgs:[];
   $('#in').placeholder=MODES[S.mode][3];
-  $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU'}[LG]||'EN');
+  $('#tn').textContent=tt(S.tone);const badge=$('#langBadge');if(badge)badge.textContent=({tr:'TR',en:'EN',de:'DE',es:'ES',fr:'FR',ar:'AR',ru:'RU',th:'TH',he:'HE',hi:'HI',zh:'ZH'}[LG]||'EN');
   $('#wel').style.display=L.length?'none':'flex';
   $('#msgs').innerHTML=L.map((x,i)=>x.r==='user'?`<div class="m u">${x.img?'<div class="im">🖼️ Görsel eklendi</div>':''}${esc(x.t).replace(/\\n/g,'<br>')}</div>`
    :`<div class="m a">${x.load?'<div class="process"><summary>ÖMER AI yanıt hazırlıyor…</summary><span class="dots"><i></i><i></i><i></i></span></div>':renderProcess(x)+md(x.src?.length ? stripAnswerLinks(x.t) : x.t)}${x.searchError?`<div class="im">Web araması notu: ${esc(x.searchError)}</div>`:''}${renderSrc(x.src)}${renderSearchSuggestions(x.suggestions)}${renderMessageTools(x,i)}</div>`).join('');
@@ -577,7 +636,7 @@ async function sendWithText(customText){
 
   // Hafıza notunu API çağrısından önce kalıcılaştır ve her istekte normalize edilmiş hâlini gönder.
   save();
-  const p={mode:S.mode,tone:S.tone,searchEnabled:S.search!==false,lang:S.lang,memory:S.mem.slice(-40),messages:historyMsgs};
+  const p={mode:S.mode,tone:S.tone,searchEnabled:S.search!==false,lang:LG,memory:S.mem.slice(-40),messages:historyMsgs};
 
   const hadImage=!!img;
   if(img)p.image=img;img=null;$('#prev').innerHTML='';
@@ -763,7 +822,7 @@ const at=k=>(A[LG]||A.en)[k]||A.en[k]||k;
 function getAuthSession(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch{return null}}
 function setAuthSession(v){authSession=v;try{v?localStorage.setItem(AUTH_KEY,JSON.stringify(v)):localStorage.removeItem(AUTH_KEY)}catch{}updateProfileButton()}
 function updateProfileButton(){const u=authSession?.user;const displayName=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();const label=displayName||String(u?.email||'Ö').trim();$('#profile').textContent=u?(Array.from(label)[0]||'Ö').toLocaleUpperCase():'👤';$('#profile').title=displayName?(displayName+' · '+(u?.email||'')):(u?.email||at('account'))}
- function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();if(name)name=name.split(/\\s+/)[0];if(!name&&u?.email)name=String(u.email).split('@')[0].split(/[._-]/)[0];const copy={tr:{welcome:'Hoş Geldin',guest:"Ömer AI'e Hoş Geldiniz",named:'Bugün ne yapmak istersin, NAME? Ders, araştırma, kodlama ve daha fazlası burada.',guestSub:'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'},en:{welcome:'Welcome',guest:'Welcome to Ömer AI',named:'What would you like to do today, NAME? Lessons, research, coding and more are here.',guestSub:'One smart chat for lessons, research, coding, image analysis and everyday questions.'},de:{welcome:'Willkommen',guest:'Willkommen bei Ömer AI',named:'Was möchtest du heute tun, NAME? Lernen, Recherche und Programmieren – alles an einem Ort.',guestSub:'Ein intelligenter Chat für Lernen, Recherche, Programmierung und alltägliche Fragen.'},es:{welcome:'Bienvenido',guest:'Bienvenido a Ömer AI',named:'¿Qué te gustaría hacer hoy, NAME? Aquí tienes estudio, investigación y programación.',guestSub:'Un chat inteligente para estudiar, investigar, programar y resolver preguntas cotidianas.'},fr:{welcome:'Bienvenue',guest:'Bienvenue sur Ömer AI',named:'Que souhaites-tu faire aujourd’hui, NAME ? Études, recherche et programmation sont ici.',guestSub:'Un chat intelligent pour étudier, rechercher, programmer et poser des questions.'},ar:{welcome:'مرحبًا',guest:'مرحبًا بك في Ömer AI',named:'ماذا تريد أن تفعل اليوم، NAME؟ الدراسة والبحث والبرمجة والمزيد هنا.',guestSub:'محادثة ذكية واحدة للدراسة والبحث والبرمجة والأسئلة اليومية.'},ru:{welcome:'Добро пожаловать',guest:'Добро пожаловать в Ömer AI',named:'Что хочешь сделать сегодня, NAME? Учёба, исследования и программирование — здесь.',guestSub:'Один умный чат для учёбы, исследований, программирования и повседневных вопросов.'}};const c=copy[LG]||copy.en;title.textContent=name?c.welcome+' '+name+'!':c.guest;subtitle.textContent=name?c.named.replace('NAME',name):c.guestSub;}
+ function renderWelcomeGreeting(){const title=$('#wel h2 span'),subtitle=$('#wel p');if(!title||!subtitle)return;const u=authSession?.user;let name=String(u?.user_metadata?.full_name||u?.user_metadata?.name||'').trim();if(name)name=name.split(/\\s+/)[0];if(!name&&u?.email)name=String(u.email).split('@')[0].split(/[._-]/)[0];const copy={tr:{welcome:'Hoş Geldin',guest:"Ömer AI'e Hoş Geldiniz",named:'Bugün ne yapmak istersin, NAME? Ders, araştırma, kodlama ve daha fazlası burada.',guestSub:'Ders, araştırma, kodlama, görsel inceleme ve günlük sorular için tek bir akıllı sohbet.'},th:{welcome:'ยินดีต้อนรับ',guest:'ยินดีต้อนรับสู่ Ömer AI',named:'วันนี้ต้องการทำอะไร NAME? เรียน ค้นคว้า เขียนโค้ด และอื่น ๆ',guestSub:'แชตอัจฉริยะสำหรับการเรียน ค้นคว้า เขียนโค้ด วิเคราะห์ภาพ และคำถามทั่วไป'},he:{welcome:'ברוך הבא',guest:'ברוכים הבאים ל-Ömer AI',named:'מה תרצה לעשות היום, NAME? לימודים, מחקר, תכנות ועוד.',guestSub:'צ׳אט חכם ללימודים, מחקר, תכנות, ניתוח תמונות ושאלות יומיומיות'},hi:{welcome:'स्वागत है',guest:'Ömer AI में आपका स्वागत है',named:'आज आप क्या करना चाहेंगे, NAME? पढ़ाई, शोध, कोडिंग और बहुत कुछ।',guestSub:'पढ़ाई, शोध, कोडिंग, चित्र विश्लेषण और रोज़मर्रा के सवालों के लिए एक स्मार्ट चैट।'},zh:{welcome:'欢迎',guest:'欢迎使用 Ömer AI',named:'今天想做什么，NAME？学习、研究、编程等都可以。',guestSub:'用于学习、研究、编程、图像分析和日常问题的智能聊天。'},en:{welcome:'Welcome',guest:'Welcome to Ömer AI',named:'What would you like to do today, NAME? Lessons, research, coding and more are here.',guestSub:'One smart chat for lessons, research, coding, image analysis and everyday questions.'},de:{welcome:'Willkommen',guest:'Willkommen bei Ömer AI',named:'Was möchtest du heute tun, NAME? Lernen, Recherche und Programmieren – alles an einem Ort.',guestSub:'Ein intelligenter Chat für Lernen, Recherche, Programmierung und alltägliche Fragen.'},es:{welcome:'Bienvenido',guest:'Bienvenido a Ömer AI',named:'¿Qué te gustaría hacer hoy, NAME? Aquí tienes estudio, investigación y programación.',guestSub:'Un chat inteligente para estudiar, investigar, programar y resolver preguntas cotidianas.'},fr:{welcome:'Bienvenue',guest:'Bienvenue sur Ömer AI',named:'Que souhaites-tu faire aujourd’hui, NAME ? Études, recherche et programmation sont ici.',guestSub:'Un chat intelligent pour étudier, rechercher, programmer et poser des questions.'},ar:{welcome:'مرحبًا',guest:'مرحبًا بك في Ömer AI',named:'ماذا تريد أن تفعل اليوم، NAME؟ الدراسة والبحث والبرمجة والمزيد هنا.',guestSub:'محادثة ذكية واحدة للدراسة والبحث والبرمجة والأسئلة اليومية.'},ru:{welcome:'Добро пожаловать',guest:'Добро пожаловать в Ömer AI',named:'Что хочешь сделать сегодня, NAME? Учёба, исследования и программирование — здесь.',guestSub:'Один умный чат для учёбы, исследований, программирования и повседневных вопросов.'}};const c=copy[LG]||copy.en;title.textContent=name?c.welcome+' '+name+'!':c.guest;subtitle.textContent=name?c.named.replace('NAME',name):c.guestSub;}
 async function getAuthConfig(){if(authConfig)return authConfig;try{const r=await fetch('/api/auth/config');authConfig=await r.json()}catch{authConfig={configured:false}}return authConfig}
 async function authRequest(path,body){const cfg=await getAuthConfig();if(!cfg?.configured)throw new Error(at('setup'));const r=await fetch(cfg.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:cfg.anonKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.msg||d.message||d.error_description||d.error||'Account request failed');return d}
 async function startGoogleLogin(){
