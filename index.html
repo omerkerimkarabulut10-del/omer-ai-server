@@ -473,9 +473,14 @@ let omerAudio=null,omerAudioUrl=null;
 async function speakWithOmerVoice(value){
  const plain=stripLatex(String(value||'')).replace(/```[\\s\\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'').trim();
  if(!plain)return;
- if(omerAudio&&!omerAudio.paused){omerAudio.pause();omerAudio.currentTime=0;return}
+ if((omerAudio&&!omerAudio.paused)||(window.speechSynthesis&&speechSynthesis.speaking)){if(omerAudio){omerAudio.pause();omerAudio.currentTime=0}if(window.speechSynthesis)speechSynthesis.cancel();return}
  try{
   if(omerAudioUrl)URL.revokeObjectURL(omerAudioUrl);
+  if(LG!=='tr'){
+   if(!('speechSynthesis' in window))throw new Error('Bu cihazda bu dil için seslendirme desteği bulunamadı.');
+   const locale={en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'}[LG]||'en-US';
+   const utterance=new SpeechSynthesisUtterance(plain);utterance.lang=locale;speechSynthesis.speak(utterance);return;
+  }
   const response=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:plain,lang:LG})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Ses üretilemedi.')}
   const blob=await response.blob();
