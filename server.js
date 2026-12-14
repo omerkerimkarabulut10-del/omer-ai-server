@@ -1451,7 +1451,8 @@ function createServer() {
               text: String(item.text || '').slice(index === arr.length - 1 ? -3500 : -700)
             }))
           : conversation;
-        const boundedSystemPrompt = searchDecision ? systemPrompt.slice(0, 9000) : systemPrompt;
+        const languageLock = `\n\nSON VE DEĞİŞTİRİLEMEZ YANIT DİLİ KURALI: Yanıtın tamamını ${LANGS[lang] || LANGS.tr} dilinde yaz. Kullanıcının mesajı veya sohbet geçmişi başka dilde olsa bile bu kural önceliklidir. Yalnızca kullanıcı açıkça başka bir dil isterse değiştir.`;
+        const boundedSystemPrompt = searchDecision ? systemPrompt.slice(0, 9000) + languageLock : systemPrompt + languageLock;
         const groqMessages = [
           { role: 'system', content: boundedSystemPrompt },
           ...modelConversation.map((item, index) => {
