@@ -469,6 +469,22 @@ for(const [source,...values] of EXTRA_T){ANY[source]=source;NEW_CODES.forEach((c
 const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||(D.en&&D.en[s])||s);
 const vl=()=>({tr:'tr-TR',en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'})[LG]||navigator.language||'tr-TR';
 const tr1=v=>{const k=ANY[v];return k?(LG==='tr'?k:((D[LG]&&D[LG][k])||(D.en&&D.en[k])||k)):null};
+let omerAudio=null,omerAudioUrl=null;
+async function speakWithOmerVoice(value){
+ const plain=stripLatex(String(value||'')).replace(/```[\\s\\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'').trim();
+ if(!plain)return;
+ if(omerAudio&&!omerAudio.paused){omerAudio.pause();omerAudio.currentTime=0;return}
+ try{
+  if(omerAudioUrl)URL.revokeObjectURL(omerAudioUrl);
+  const response=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:plain,lang:LG})});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Ses üretilemedi.')}
+  const blob=await response.blob();
+  omerAudioUrl=URL.createObjectURL(blob);
+  omerAudio=new Audio(omerAudioUrl);
+  await omerAudio.play();
+ }catch(error){dlg(tt('Sesli oku'),error.message||'Ses üretilemedi.',[[tt('Tamam'),null,1]])}
+}
+
 function trAll(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),L=[];let n;while(n=w.nextNode())L.push(n);
  L.forEach(n=>{const p=n.parentElement;if(!p||/^(SCRIPT|STYLE|PRE|CODE|TEXTAREA|INPUT)$/.test(p.tagName)||(p.closest('.m')&&!p.closest('.ch,.im,.msg-tools,.process,.src,.src-details')))return;const v=n.nodeValue.trim(),r=tr1(v);if(r&&r!==v)n.nodeValue=n.nodeValue.replace(v,r)});
  document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(e=>['placeholder','title','aria-label'].forEach(a=>{const v=e.getAttribute(a),r=v&&tr1(v);if(r&&r!==v)e.setAttribute(a,r)}))}
@@ -695,7 +711,7 @@ async function sendWithText(customText){
   catch(e){ai.t='⚠️ '+e.message}
   const webMeta=ai.webSearch||{};ai.steps=webMeta.attempted?(webMeta.resultCount>0?['İstek analiz edildi','Web kaynakları tarandı','Kaynak bilgileri karşılaştırıldı','Yanıt oluşturuldu']:['İstek analiz edildi','Web araması denendi','Kullanılabilir kaynak bulunamadı','Yanıt oluşturuldu']):['İstek analiz edildi','Yanıt oluşturuldu'];
   delete ai.load;busy=false;$('#go').disabled=false;status.classList.remove('on');save();render();
-  if(S.tts&&window.speechSynthesis&&ai.t&&!ai.t.startsWith('⚠️')){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(stripLatex(ai.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,''));u.lang=vl();speechSynthesis.speak(u)}
+  if(S.tts&&ai.t&&!ai.t.startsWith('⚠️'))speakWithOmerVoice(ai.t)
 }
 
 function send(){return sendWithText();}
@@ -749,14 +765,7 @@ document.addEventListener('click',e=>{
   save();render();sendWithText(prompt);return;
  }
  if(a==='speak'){
-  if(!('speechSynthesis' in window)){dlg('Sesli okuma','Bu cihazın tarayıcısı sesli okumayı desteklemiyor.',[['Tamam',null,1]]);return}
-  if(speechSynthesis.speaking){speechSynthesis.cancel();return}
-  const plain=stripLatex(msg.t).replace(/```[\s\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'');
-  const utterance=new SpeechSynthesisUtterance(plain);utterance.lang=vl();
-  const voices=speechSynthesis.getVoices(),prefix=utterance.lang.toLowerCase().slice(0,2);
-  const voice=voices.find(v=>v.lang.toLowerCase().startsWith(prefix))||voices.find(v=>v.lang.toLowerCase().startsWith('tr'));
-  if(voice)utterance.voice=voice;
-  speechSynthesis.cancel();speechSynthesis.speak(utterance);
+  speakWithOmerVoice(msg.t);
  }
 });
 
