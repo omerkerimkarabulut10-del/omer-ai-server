@@ -999,19 +999,19 @@ function findDirectMemoryAnswer(question, memory, lang = 'tr') {
       const value = String(note).trim().replace(/^(benim )?(adım|adim|ismim)\s*[:=-]?\s*/, '').replace(/[.!?]+$/, '');
       if (value) {
         const templates = {
-          tr: \`Hafızamda adının **\${value}** olduğu kayıtlı.\`,
-          en: \`I have your name recorded as **\${value}** in memory.\`,
-          de: \`In meinem Speicher ist dein Name als **\${value}** hinterlegt.\`,
-          es: \`Tengo guardado en mi memoria que tu nombre es **\${value}**.\`,
-          fr: \`J’ai enregistré dans ma mémoire que tu t’appelles **\${value}**.\`,
-          ar: \`اسمك المسجّل في ذاكرتي هو **\${value}**.\`,
-          ru: \`В моей памяти записано, что тебя зовут **\${value}**.\`,
-          th: \`ฉันบันทึกชื่อของคุณไว้ในหน่วยความจำว่า **\${value}**\`,
-          he: \`השם שלך שמור בזיכרון שלי בתור **\${value}**.\`,
-          hi: \`मेरी मेमोरी में आपका नाम **\${value}** दर्ज है।\`,
-          zh: \`我的记忆中记录的你的名字是 **\${value}**。\`
+          tr: 'Hafızamda adının **NAME** olduğu kayıtlı.',
+          en: 'I have your name recorded as **NAME** in memory.',
+          de: 'In meinem Speicher ist dein Name als **NAME** hinterlegt.',
+          es: 'Tengo guardado en mi memoria que tu nombre es **NAME**.',
+          fr: 'J’ai enregistré dans ma mémoire que tu t’appelles **NAME**.',
+          ar: 'اسمك المسجّل في ذاكرتي هو **NAME**.',
+          ru: 'В моей памяти записано, что тебя зовут **NAME**.',
+          th: 'ฉันบันทึกชื่อของคุณไว้ในหน่วยความจำว่า **NAME**',
+          he: 'השם שלך שמור בזיכרון שלי בתור **NAME**.',
+          hi: 'मेरी मेमोरी में आपका नाम **NAME** दर्ज है।',
+          zh: '我的记忆中记录的你的名字是 **NAME**。'
         };
-        return templates[lang] || templates.tr;
+        return (templates[lang] || templates.tr).replace(/NAME/g, value);
       }
     }
   }
