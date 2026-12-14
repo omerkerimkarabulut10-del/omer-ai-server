@@ -470,6 +470,19 @@ const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||(D.en&&D.en[s])||s);
 const vl=()=>({tr:'tr-TR',en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'})[LG]||navigator.language||'tr-TR';
 const tr1=v=>{const k=ANY[v];return k?(LG==='tr'?k:((D[LG]&&D[LG][k])||(D.en&&D.en[k])||k)):null};
 let omerAudio=null,omerAudioUrl=null;
+function browserSpeech(plain,locale=vl()){
+ if(!('speechSynthesis' in window))throw new Error('Bu cihazda tarayıcı seslendirmesi desteklenmiyor.');
+ const synth=window.speechSynthesis;
+ const utterance=new SpeechSynthesisUtterance(plain);
+ utterance.lang=locale;
+ const prefix=String(locale).split('-')[0].toLowerCase();
+ const voices=synth.getVoices();
+ const voice=voices.find(v=>v.lang.toLowerCase()===String(locale).toLowerCase())
+  ||voices.find(v=>v.lang.toLowerCase().startsWith(prefix+'-'));
+ if(voice)utterance.voice=voice;
+ utterance.onerror=()=>dlg(tt('Sesli oku'),'Cihazın seslendirme motoru bu dili oynatamadı. Cihaz ayarlarından ilgili dilin ses paketini kontrol et.',[[tt('Tamam'),null,1]]);
+ synth.speak(utterance);
+}
 function showOmerAudioControls(blob,message){
  if(omerAudioUrl)URL.revokeObjectURL(omerAudioUrl);
  omerAudioUrl=URL.createObjectURL(blob);
@@ -478,36 +491,47 @@ function showOmerAudioControls(blob,message){
  omerAudio.preload='auto';
  omerAudio.style.cssText='display:block;width:100%;margin-top:12px';
  dlg(tt('Sesli oku'),message||'Ses hazır. Oynat düğmesine dokun.',[[tt('Kapat'),null,1]]);
- const box=$('#dgb');box.appendChild(omerAudio);
+ $('#dgb').appendChild(omerAudio);
 }
 async function speakWithOmerVoice(value){
- const plain=stripLatex(String(value||'')).replace(/```[\\s\\S]*?```/g,' kod bloğu ').replace(/[*#`?$]/g,'').trim();
+ const plain=stripLatex(String(value||'')).replace(new RegExp('\\x60{3}[\\s\\S]*?\\x60{3}','g'),' kod bloğu ').replace(/[*#\\x60?$]/g,'').trim();
  if(!plain)return;
- if((omerAudio&&!omerAudio.paused)||(window.speechSynthesis&&speechSynthesis.speaking)){if(omerAudio){omerAudio.pause();omerAudio.currentTime=0}if(window.speechSynthesis)speechSynthesis.cancel();return}
+ if((omerAudio&&!omerAudio.paused)||(window.speechSynthesis&&speechSynthesis.speaking)){
+  if(omerAudio){omerAudio.pause();omerAudio.currentTime=0}
+  if(window.speechSynthesis)speechSynthesis.cancel();
+  return;
+ }
+ if(LG!=='tr'){
+  try{browserSpeech(plain,vl())}
+  catch(error){dlg(tt('Sesli oku'),error.message||'Seslendirme başlatılamadı.',[[tt('Tamam'),null,1]])}
+  return;
+ }
  let generatedBlob=null;
  try{
-  if(LG!=='tr'){
-   if(!('speechSynthesis' in window))throw new Error('Bu cihazda bu dil için seslendirme desteği bulunamadı.');
-   const locale={en:'en-US',de:'de-DE',es:'es-ES',fr:'fr-FR',ar:'ar-SA',ru:'ru-RU',th:'th-TH',he:'he-IL',hi:'hi-IN',zh:'zh-CN'}[LG]||'en-US';
-   const utterance=new SpeechSynthesisUtterance(plain);utterance.lang=locale;
-   utterance.onerror=()=>dlg(tt('Sesli oku'),'Cihazın seslendirme motoru bu dili oynatamadı.',[[tt('Tamam'),null,1]]);
-   speechSynthesis.speak(utterance);return;
-  }
-  const response=await fetch('/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:plain,lang:LG})});
-  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Ses üretilemedi.')}
+  const response=await fetch('/api/speech',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({text:plain,lang:'tr'}),
+   signal:AbortSignal.timeout(70000)
+  });
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Türkçe ses üretilemedi.')}
   generatedBlob=await response.blob();
   if(!generatedBlob.size)throw new Error('Ses dosyası boş geldi.');
-  if(!generatedBlob.type.includes('audio'))throw new Error('Sunucudan ses yerine farklı bir dosya geldi: '+generatedBlob.type);
+  if(!generatedBlob.type.includes('audio'))throw new Error('Sunucudan ses yerine farklı bir dosya geldi.');
   if(omerAudioUrl)URL.revokeObjectURL(omerAudioUrl);
   omerAudioUrl=URL.createObjectURL(generatedBlob);
-  omerAudio=new Audio();
+  omerAudio=new Audio(omerAudioUrl);
   omerAudio.preload='auto';
-  omerAudio.src=omerAudioUrl;
-  omerAudio.onerror=()=>showOmerAudioControls(generatedBlob,'Ses dosyası alındı ancak otomatik oynatılamadı. Aşağıdaki Oynat düğmesine dokun.');
+  omerAudio.onended=()=>{if(omerAudioUrl){URL.revokeObjectURL(omerAudioUrl);omerAudioUrl=null}omerAudio=null};
+  omerAudio.onerror=()=>showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Aşağıdaki Oynat düğmesine dokun.');
   await omerAudio.play();
  }catch(error){
-  if(generatedBlob&&generatedBlob.size)showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Aşağıdaki Oynat düğmesine dokun.');
-  else dlg(tt('Sesli oku'),error.message||'Ses üretilemedi.',[[tt('Tamam'),null,1]]);
+  if(generatedBlob&&generatedBlob.size){
+   showOmerAudioControls(generatedBlob,'Ses üretildi fakat otomatik oynatma engellendi. Aşağıdaki Oynat düğmesine dokun.');
+  }else{
+   try{browserSpeech(plain,'tr-TR')}
+   catch(fallbackError){dlg(tt('Sesli oku'),error.message||fallbackError.message||'Ses üretilemedi.',[[tt('Tamam'),null,1]])}
+  }
  }
 }
 
