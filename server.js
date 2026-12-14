@@ -1310,41 +1310,31 @@ function createServer() {
 
     if (u.pathname === '/api/speech' && req.method === 'POST') {
       try {
-        const speechKey = process.env.AZURE_SPEECH_KEY || '';
-        const speechRegion = process.env.AZURE_SPEECH_REGION || '';
-        if (!speechKey || !speechRegion) return send(res, 503, { error: 'ÖMER AI ses servisi henüz etkinleştirilmedi. Speech anahtarı ve bölgesi sunucuya eklenmeli.' });
+        const speechUrl = (process.env.PIPER_TTS_URL || '').replace(/\/$/, '');
+        const speechToken = process.env.PIPER_API_TOKEN || '';
+        if (!speechUrl || !speechToken) return send(res, 503, { error: 'ÖMER AI ses servisi henüz hazır değil.' });
         const body = JSON.parse(await readBody(req));
-        const text = String(body.text || '').trim().slice(0, 5000);
+        const text = String(body.text || '').trim().slice(0, 3000);
         const lang = String(body.lang || 'tr').toLowerCase();
         if (!text) return send(res, 400, { error: 'Seslendirilecek metin boş.' });
-        const voices = {
-          tr: ['tr-TR', 'tr-TR-EmelNeural'], en: ['en-US', 'en-US-JennyNeural'],
-          de: ['de-DE', 'de-DE-KatjaNeural'], es: ['es-ES', 'es-ES-ElviraNeural'],
-          fr: ['fr-FR', 'fr-FR-DeniseNeural'], ar: ['ar-SA', 'ar-SA-ZariyahNeural'],
-          ru: ['ru-RU', 'ru-RU-SvetlanaNeural'], th: ['th-TH', 'th-TH-PremwadeeNeural'],
-          he: ['he-IL', 'he-IL-HilaNeural'], hi: ['hi-IN', 'hi-IN-SwaraNeural'],
-          zh: ['zh-CN', 'zh-CN-XiaoxiaoNeural']
-        };
-        const [locale, voice] = voices[lang] || voices.tr;
-        const xml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-        const ssml = `<speak version="1.0" xml:lang="${locale}"><voice name="${voice}">${xml(text)}</voice></speak>`;
-        const endpoint = `https://${speechRegion}.tts.speech.microsoft.com/cognitiveservices/v1`;
-        const response = await fetch(endpoint, {
+        if (lang !== 'tr' && lang !== 'tr-tr') return send(res, 400, { error: 'Piper şu anda yalnızca Türkçe seslendirme sunuyor. Diğer diller için cihazın seslendirmesi kullanılacak.' });
+        const response = await fetch(speechUrl + '/api/speech', {
           method: 'POST',
-          headers: { 'Ocp-Apim-Subscription-Key': speechKey, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-16khz-128kbitrate-mono-mp3', 'User-Agent': 'OMER-AI' },
-          body: ssml, signal: AbortSignal.timeout(45000)
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + speechToken },
+          body: JSON.stringify({ text, lang }),
+          signal: AbortSignal.timeout(100000)
         });
         if (!response.ok) {
-          const detail = (await response.text().catch(() => '')).slice(0, 300);
-          console.error('Azure Speech error:', response.status, detail);
-          return send(res, response.status === 429 ? 429 : 502, { error: response.status === 401 ? 'Ses servisi anahtarı veya bölgesi hatalı.' : response.status === 429 ? 'Ses servisi geçici kullanım sınırına ulaştı.' : 'Ses üretilemedi. Servis ayarlarını kontrol et.' });
+          const detail = await response.text().catch(() => '');
+          console.error('Piper Speech error:', response.status, detail.slice(0, 250));
+          return send(res, response.status === 429 ? 429 : 502, { error: 'Piper ses servisi şu anda yanıt veremedi. Biraz sonra tekrar dene.' });
         }
         const audio = Buffer.from(await response.arrayBuffer());
-        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
+        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
         return res.end(audio);
       } catch (error) {
-        console.error('Ses üretimi:', error.message);
-        return send(res, 502, { error: 'Ses üretimi sırasında bağlantı hatası oluştu.' });
+        console.error('Piper ses üretimi:', error.message);
+        return send(res, 502, { error: 'Piper ses servisine ulaşılamadı. Biraz sonra tekrar dene.' });
       }
     }
 
