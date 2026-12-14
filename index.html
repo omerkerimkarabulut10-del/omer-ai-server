@@ -383,7 +383,10 @@ const BASE_EXTRA_T=[
 ['Yanıt adımları','Answer steps','Antwortschritte','Pasos de respuesta','Étapes de réponse','خطوات الإجابة','Этапы ответа'],
 ['Kaynakları göster','Show sources','Quellen anzeigen','Mostrar fuentes','Afficher les sources','عرض المصادر','Показать источники'],
 ['web sayfası','web pages','Webseiten','páginas web','pages web','صفحات ويب','веб-страницы'],
-['Hafıza kaydı','Memory saved','Speicher gespeichert','Memoria guardada','Mémoire enregistrée','تم حفظ الذاكرة','Память сохранена'],\n['Tamam, bunu hafızama kaydettim:','Done, I saved this to memory:','Alles klar, ich habe das gespeichert:','Listo, lo guardé en la memoria:','C’est noté, je l’ai enregistré :','حسنًا، حفظت ذلك في الذاكرة:','Готово, я сохранил это в памяти:'],\n['Bu notu kaydedemedim. Tekrar dener misin?','I could not save this note. Please try again.','Ich konnte diese Notiz nicht speichern. Bitte versuche es erneut.','No pude guardar esta nota. Inténtalo de nuevo.','Je n’ai pas pu enregistrer cette note. Réessayez.','تعذر حفظ هذه الملاحظة. حاول مرة أخرى.','Не удалось сохранить заметку. Попробуйте ещё раз.'],\n['İstek analiz edildi','Request analyzed','Anfrage analysiert','Solicitud analizada','Demande analysée','تم تحليل الطلب','Запрос проанализирован'],
+['Hafıza kaydı','Memory saved','Speicher gespeichert','Memoria guardada','Mémoire enregistrée','تم حفظ الذاكرة','Память сохранена'],
+['Tamam, bunu hafızama kaydettim:','Done, I saved this to memory:','Alles klar, ich habe das gespeichert:','Listo, lo guardé en la memoria:','C’est noté, je l’ai enregistré :','حسنًا، حفظت ذلك في الذاكرة:','Готово, я сохранил это в памяти:'],
+['Bu notu kaydedemedim. Tekrar dener misin?','I could not save this note. Please try again.','Ich konnte diese Notiz nicht speichern. Bitte versuche es erneut.','No pude guardar esta nota. Inténtalo de nuevo.','Je n’ai pas pu enregistrer cette note. Réessayez.','تعذر حفظ هذه الملاحظة. حاول مرة أخرى.','Не удалось сохранить заметку. Попробуйте ещё раз.'],
+['İstek analiz edildi','Request analyzed','Anfrage analysiert','Solicitud analizada','Demande analysée','تم تحليل الطلب','Запрос проанализирован'],
 ['Web kaynakları tarandı','Web sources scanned','Webquellen durchsucht','Fuentes web revisadas','Sources Web analysées','تم فحص مصادر الويب','Источники проверены'],
 ['Kaynak bilgileri karşılaştırıldı','Sources compared','Quellen verglichen','Fuentes comparadas','Sources comparées','تمت مقارنة المصادر','Источники сравнены'],
 ['Yanıt oluşturuldu','Reply generated','Antwort erstellt','Respuesta generada','Réponse générée','تم إنشاء الرد','Ответ создан'],
@@ -457,7 +460,10 @@ const EXTRA_T=[
 ['Yeniden oluştur','สร้างใหม่','יצירה מחדש','फिर से बनाएँ','重新生成'],
 ['Dil / Language','ภาษา','שפה','भाषा','语言'],
 ['Hesap','บัญชี','חשבון','खाता','账户'],
-['Hesap ayarları','การตั้งค่าบัญชี','הגדרות חשבון','खाता सेटिंग्स','账户设置'],\n['Hafıza kaydı','บันทึกความจำแล้ว','הזיכרון נשמר','मेमोरी सहेजी गई','记忆已保存'],\n['Tamam, bunu hafızama kaydettim:','บันทึกไว้ในหน่วยความจำแล้ว:','שמרתי את זה בזיכרון:','मैंने इसे मेमोरी में सहेज लिया:','已将此内容保存到记忆：'],\n['Bu notu kaydedemedim. Tekrar dener misin?','บันทึกโน้ตนี้ไม่ได้ โปรดลองอีกครั้ง','לא הצלחתי לשמור את ההערה. נסו שוב.','मैं यह नोट सहेज नहीं पाया। फिर कोशिश करें।','无法保存此记事，请重试。']
+['Hesap ayarları','การตั้งค่าบัญชี','הגדרות חשבון','खाता सेटिंग्स','账户设置'],
+['Hafıza kaydı','บันทึกความจำแล้ว','הזיכרון נשמר','मेमोरी सहेजी गई','记忆已保存'],
+['Tamam, bunu hafızama kaydettim:','บันทึกไว้ในหน่วยความจำแล้ว:','שמרתי את זה בזיכרון:','मैंने इसे मेमोरी में सहेज लिया:','已将此内容保存到记忆：'],
+['Bu notu kaydedemedim. Tekrar dener misin?','บันทึกโน้ตนี้ไม่ได้ โปรดลองอีกครั้ง','לא הצלחתי לשמור את ההערה. נסו שוב.','मैं यह नोट सहेज नहीं पाया। फिर कोशिश करें।','无法保存此记事，请重试。']
 ];
 for(const [source,...values] of EXTRA_T){ANY[source]=source;NEW_CODES.forEach((code,i)=>{const value=values[i];if(value){D[code][source]=value;ANY[value]=source}})}
 const tt=s=>LG==='tr'?s:((D[LG]&&D[LG][s])||(D.en&&D.en[s])||s);
