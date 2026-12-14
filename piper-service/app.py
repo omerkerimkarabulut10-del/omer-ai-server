@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="ÖMER AI Piper Speech", docs_url=None, redoc_url=None)
@@ -14,6 +15,10 @@ MODEL = "/models/tr_TR-dfki-medium.onnx"
 class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=3000)
     lang: str = "tr"
+
+@app.get("/")
+def root():
+    return {"ok": True, "service": "ÖMER AI Piper Speech"}
 
 @app.get("/health")
 def health():
@@ -37,4 +42,4 @@ def speech(body: SpeechRequest, authorization: str | None = Header(default=None)
     )
     if result.returncode != 0 or not Path(output_path).exists() or Path(output_path).stat().st_size == 0:
         raise HTTPException(status_code=502, detail="Piper could not generate audio.")
-    return FileResponse(output_path, media_type="audio/wav", filename="omer-ai-speech.wav")
+    return FileResponse(output_path, media_type="audio/wav", filename="omer-ai-speech.wav", background=BackgroundTask(os.unlink, output_path))
