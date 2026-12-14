@@ -1326,15 +1326,16 @@ function createServer() {
         });
         if (!response.ok) {
           const detail = await response.text().catch(() => '');
-          console.error('Piper Speech error:', response.status, detail.slice(0, 250));
-          return send(res, response.status === 429 ? 429 : 502, { error: 'Piper ses servisi şu anda yanıt veremedi. Biraz sonra tekrar dene.' });
+          console.error('Turkish Edge TTS error:', response.status, detail.slice(0, 250));
+          return send(res, response.status === 429 ? 429 : 502, { error: 'Türkçe ses servisi şu anda yanıt veremedi. Biraz sonra tekrar dene.' });
         }
         const audio = Buffer.from(await response.arrayBuffer());
-        res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
+        const contentType = response.headers.get('content-type') || 'audio/mpeg';
+        res.writeHead(200, { 'Content-Type': contentType, 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
         return res.end(audio);
       } catch (error) {
-        console.error('Piper ses üretimi:', error.message);
-        return send(res, 502, { error: 'Piper ses servisine ulaşılamadı. Biraz sonra tekrar dene.' });
+        console.error('Türkçe Edge TTS üretimi:', error.message);
+        return send(res, 502, { error: 'Türkçe ses servisine ulaşılamadı. Biraz sonra tekrar dene.' });
       }
     }
 
