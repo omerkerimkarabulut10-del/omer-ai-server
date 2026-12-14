@@ -494,7 +494,7 @@ function showOmerAudioControls(blob,message){
  $('#dgb').appendChild(omerAudio);
 }
 async function speakWithOmerVoice(value){
- const plain=stripLatex(String(value||'')).replace(new RegExp('\\x60{3}[\\s\\S]*?\\x60{3}','g'),' kod bloğu ').replace(/[*#\\x60?$]/g,'').trim();
+ const plain=stripLatex(String(value||'')).replace(new RegExp('\\x60{3}[\\s\\S]*?\\x60{3}','g'),' kod bloğu ').replace(/[*#\x60?$]/g,'').trim();
  if(!plain)return;
  if((omerAudio&&!omerAudio.paused)||(window.speechSynthesis&&speechSynthesis.speaking)){
   if(omerAudio){omerAudio.pause();omerAudio.currentTime=0}
