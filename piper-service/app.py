@@ -1,21 +1,17 @@
+import asyncio
 import os
-import subprocess
 import tempfile
 from pathlib import Path
-from threading import Lock
 
+import edge_tts
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="ÖMER AI Piper Speech", docs_url=None, redoc_url=None)
+app = FastAPI(title="ÖMER AI Turkish Neural Speech", docs_url=None, redoc_url=None)
 TOKEN = os.environ.get("PIPER_API_TOKEN", "")
-MODEL = "/models/tr_TR-dfki-medium.onnx"
-
-# Piper CLI loads a large voice model for each request. Keep inference
-# single-file to prevent concurrent requests from exceeding the small RAM limit.
-SPEECH_LOCK = Lock()
+VOICE = os.environ.get("EDGE_TTS_VOICE", "tr-TR-EmelNeural")
 
 
 class SpeechRequest(BaseModel):
@@ -25,20 +21,20 @@ class SpeechRequest(BaseModel):
 
 @app.get("/")
 def root():
-    return {"ok": True, "service": "ÖMER AI Piper Speech"}
+    return {"ok": True, "service": "ÖMER AI Turkish Neural Speech"}
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "engine": "Piper", "language": "tr"}
+    return {"ok": True, "engine": "Edge TTS", "language": "tr", "voice": VOICE}
 
 
 @app.post("/api/speech")
-def speech(body: SpeechRequest, authorization: str | None = Header(default=None)):
+async def speech(body: SpeechRequest, authorization: str | None = Header(default=None)):
     if not TOKEN or authorization != f"Bearer {TOKEN}":
         raise HTTPException(status_code=401, detail="Unauthorized")
     if body.lang.lower() not in ("tr", "tr-tr"):
-        raise HTTPException(status_code=400, detail="Piper voice currently supports Turkish only.")
+        raise HTTPException(status_code=400, detail="This endpoint is for Turkish speech only.")
 
     text = body.text.strip()
     if not text:
@@ -47,38 +43,31 @@ def speech(body: SpeechRequest, authorization: str | None = Header(default=None)
     output_path = None
     succeeded = False
     try:
-        # Queue simultaneous requests instead of loading multiple Piper models at once.
-        with SPEECH_LOCK:
-            output = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-            output_path = output.name
-            output.close()
-            result = subprocess.run(
-                ["piper", "--model", MODEL, "--output_file", output_path],
-                input=text,
-                text=True,
-                capture_output=True,
-                timeout=90,
-                check=False,
-            )
+        output = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+        output_path = output.name
+        output.close()
 
-        if (
-            result.returncode != 0
-            or not Path(output_path).exists()
-            or Path(output_path).stat().st_size == 0
-        ):
-            raise HTTPException(status_code=502, detail="Piper could not generate audio.")
+        communicate = edge_tts.Communicate(text, VOICE)
+        await asyncio.wait_for(communicate.save(output_path), timeout=60)
+
+        if not Path(output_path).exists() or Path(output_path).stat().st_size == 0:
+            raise HTTPException(status_code=502, detail="Neural voice returned an empty audio file.")
 
         response = FileResponse(
             output_path,
-            media_type="audio/wav",
-            filename="omer-ai-speech.wav",
+            media_type="audio/mpeg",
+            filename="omer-ai-speech.mp3",
             background=BackgroundTask(os.unlink, output_path),
         )
         succeeded = True
         return response
-    except subprocess.TimeoutExpired:
+    except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="Speech generation timed out.")
+    except HTTPException:
+        raise
+    except Exception as error:
+        print(f"Edge TTS error: {type(error).__name__}: {error}", flush=True)
+        raise HTTPException(status_code=502, detail="Turkish neural voice is temporarily unavailable.")
     finally:
-        # FileResponse removes successful files after transmission; clean failed ones here.
         if not succeeded and output_path and os.path.exists(output_path):
             os.unlink(output_path)
