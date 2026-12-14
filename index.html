@@ -362,7 +362,8 @@ const T=[
 const BASE_CODES=['en','de','es','fr','ar','ru'],NEW_CODES=['th','he','hi','zh'],CODES=[...BASE_CODES,...NEW_CODES],D={},ANY={};
 CODES.forEach(c=>D[c]={});
 T.forEach(r=>{ANY[r[0]]=r[0];BASE_CODES.forEach((c,i)=>{if(r[i+1]){D[c][r[0]]=r[i+1];ANY[r[i+1]]=r[0]}})});
-const BASE_EXTRA_T=[\n['Otomatik / Auto','Automatic','Automatisch','Automático','Automatique','تلقائي','Автоматически'],
+const BASE_EXTRA_T=[
+['Otomatik / Auto','Automatic','Automatisch','Automático','Automatique','تلقائي','Автоматически'],
 ['Beğen','Like','Gefällt mir','Me gusta','J’aime','إعجاب','Нравится'],
 ['Beğenme','Dislike','Gefällt mir nicht','No me gusta','Je n’aime pas','عدم الإعجاب','Не нравится'],
 ['Sesli oku','Read aloud','Vorlesen','Leer en voz alta','Lire à voix haute','اقرأ بصوت عالٍ','Читать вслух'],
@@ -370,7 +371,11 @@ const BASE_EXTRA_T=[\n['Otomatik / Auto','Automatic','Automatisch','Automático'
 ['Yeniden oluştur','Regenerate','Neu generieren','Regenerar','Régénérer','إعادة الإنشاء','Создать заново'],
 ['Dil / Language','Language','Sprache','Idioma','Langue','اللغة','Язык'],
 ['Hesap','Account','Konto','Cuenta','Compte','الحساب','Аккаунт'],
-['Hesap ayarları','Account settings','Kontoeinstellungen','Ajustes de cuenta','Paramètres du compte','إعدادات الحساب','Настройки аккаунта'],\n['Otomatik / Auto','อัตโนมัติ','אוטומטי','स्वचालित','自动'],\n['🖼️ Görsel eklendi','🖼️ Image attached','🖼️ แนบรูปภาพแล้ว','🖼️ התמונה צורפה','🖼️ चित्र संलग्न','🖼️ 图片已附加'],\n['✓ Kopyalandı','✓ Copied','✓ คัดลอกแล้ว','✓ הועתק','✓ कॉपी किया गया','✓ 已复制'],\n['Bu tarayıcı sesle yazmayı desteklemiyor. Chrome ile açmayı dene.','This browser does not support voice input. Try Chrome.','เบราว์เซอร์นี้ไม่รองรับการป้อนเสียง ลองใช้ Chrome','הדפדפן הזה אינו תומך בהקלדה קולית. נסו את Chrome.','यह ब्राउज़र वॉइस इनपुट का समर्थन नहीं करता। Chrome आज़माएँ।','此浏览器不支持语音输入，请尝试使用 Chrome。'],
+['Hesap ayarları','Account settings','Kontoeinstellungen','Ajustes de cuenta','Paramètres du compte','إعدادات الحساب','Настройки аккаунта'],
+['Otomatik / Auto','อัตโนมัติ','אוטומטי','स्वचालित','自动'],
+['🖼️ Görsel eklendi','🖼️ Image attached','🖼️ แนบรูปภาพแล้ว','🖼️ התמונה צורפה','🖼️ चित्र संलग्न','🖼️ 图片已附加'],
+['✓ Kopyalandı','✓ Copied','✓ คัดลอกแล้ว','✓ הועתק','✓ कॉपी किया गया','✓ 已复制'],
+['Bu tarayıcı sesle yazmayı desteklemiyor. Chrome ile açmayı dene.','This browser does not support voice input. Try Chrome.','เบราว์เซอร์นี้ไม่รองรับการป้อนเสียง ลองใช้ Chrome','הדפדפן הזה אינו תומך בהקלדה קולית. נסו את Chrome.','यह ब्राउज़र वॉइस इनपुट का समर्थन नहीं करता। Chrome आज़माएँ।','此浏览器不支持语音输入，请尝试使用 Chrome。'],
 ['ÖMER AI yanıt hazırlıyor…','ÖMER AI is preparing a reply…','ÖMER AI erstellt eine Antwort…','ÖMER AI está preparando una respuesta…','ÖMER AI prépare une réponse…','ÖMER AI يُحضّر الرد…','ÖMER AI готовит ответ…'],
 ["Web'de hızlıca araştırıp kaynakları kontrol ediyor…",'Searching the web and checking sources…','Das Web wird durchsucht und Quellen werden geprüft…','Buscando en la web y comprobando las fuentes…','Recherche sur le Web et vérification des sources…','جارٍ البحث في الويب والتحقق من المصادر…','Поиск в интернете и проверка источников…'],
 ['Web arama sorguları','Web search queries','Websuchanfragen','Consultas de búsqueda web','Requêtes de recherche web','عبارات البحث على الويب','Поисковые запросы'],
