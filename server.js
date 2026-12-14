@@ -990,19 +990,33 @@ function normalizeMemory(memory) {
 }
 
 
-function findDirectMemoryAnswer(question, memory) {
+function findDirectMemoryAnswer(question, memory, lang = 'tr') {
   const q = String(question || '').toLocaleLowerCase('tr-TR');
   if (!Array.isArray(memory) || !memory.length) return null;
   if (/(benim )?(adım|adim|ismim) (ne|ney|neydi)|beni nasil cagiriyorsun|ismimi hatirliyor musun|adimi hatirliyor musun|adımı hatırlıyor musun/.test(q)) {
     const note = memory.find(x => /^(benim )?(adım|adim|ismim)\s*[:=-]?\s*\S+/i.test(String(x).trim()));
     if (note) {
-      const value = String(note).trim().replace(/^(benim )?(adım|adim|ismim)\s*[:=-]?\s*/i, '').replace(/[.!?]+$/, '');
-      if (value) return `Hafızamda adının **${value}** olduğu kayıtlı.`;
+      const value = String(note).trim().replace(/^(benim )?(adım|adim|ismim)\s*[:=-]?\s*/, '').replace(/[.!?]+$/, '');
+      if (value) {
+        const templates = {
+          tr: \`Hafızamda adının **\${value}** olduğu kayıtlı.\`,
+          en: \`I have your name recorded as **\${value}** in memory.\`,
+          de: \`In meinem Speicher ist dein Name als **\${value}** hinterlegt.\`,
+          es: \`Tengo guardado en mi memoria que tu nombre es **\${value}**.\`,
+          fr: \`J’ai enregistré dans ma mémoire que tu t’appelles **\${value}**.\`,
+          ar: \`اسمك المسجّل في ذاكرتي هو **\${value}**.\`,
+          ru: \`В моей памяти записано, что тебя зовут **\${value}**.\`,
+          th: \`ฉันบันทึกชื่อของคุณไว้ในหน่วยความจำว่า **\${value}**\`,
+          he: \`השם שלך שמור בזיכרון שלי בתור **\${value}**.\`,
+          hi: \`मेरी मेमोरी में आपका नाम **\${value}** दर्ज है।\`,
+          zh: \`我的记忆中记录的你的名字是 **\${value}**。\`
+        };
+        return templates[lang] || templates.tr;
+      }
     }
   }
   return null;
 }
-
 function sys(mode, tone, memory, lang, plan, task) {
   const mem = normalizeMemory(memory);
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
@@ -1388,7 +1402,7 @@ function createServer() {
           searchContext = `\n\nWEB ARAMA DURUMU: ${searchErrors.join('; ') || 'Arama tamamlandı ancak kullanılabilir sonuç bulunamadı.'}\nGüncel bilgiyi tahmin etme. Kaynak olmadan kesin tarih, sayı, fiyat veya maç bilgisi verme; yalnızca doğrulayamadığını söyle.`;
         }
 
-        const directMemoryAnswer = findDirectMemoryAnswer(lastUserText, savedMemory);
+        const directMemoryAnswer = findDirectMemoryAnswer(lastUserText, savedMemory, lang);
         if (directMemoryAnswer && !searchDecision) {
           return send(res, 200, {
             text: directMemoryAnswer, sources: [], model: 'ÖMER AI Hafıza',
