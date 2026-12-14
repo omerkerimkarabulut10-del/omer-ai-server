@@ -90,7 +90,7 @@ const EXTRA = {
   project: 'Mod: Proje. İstenen projeyi tamamlanmış, mobil uyumlu ve çalışır biçimde üret.',
   game: 'Mod: Oyun geliştirme. Oynanabilir, dokunmatik uyumlu ve yeniden başlatılabilir oyun üret.'
 };
-const LANGS = { tr: 'Türkçe', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ar: 'العربية', ru: 'Русский' };
+const LANGS = { tr: 'Türkçe', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ar: 'العربية', ru: 'Русский', th: 'ไทย', he: 'עברית', hi: 'हिन्दी', zh: '中文' };
 
 function localDateParts(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -1018,7 +1018,7 @@ function sys(mode, tone, memory, lang, plan, task) {
 - Basit soruya kısa, karmaşık işe kapsamlı ve düzenli cevap ver. Gereksiz uzatma yapma.- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
 - Her yanıttan önce tutarlılık, tarih, birim, isim ve hesap kontrolü yap. Bilmediğin ayrıntıyı uydurma.`;
   prompt += EXTRA[mode] || EXTRA.chat;
-  if (LANGS[lang]) prompt += `\nYanıt dili: ${LANGS[lang]}.`;
+  const responseLanguage = LANGS[lang] || LANGS.tr;\n  prompt += `\\n\\nZORUNLU YANIT DİLİ: ${responseLanguage}. Kullanıcı açıkça başka bir dil istemediği sürece yanıtın tamamını bu dilde yaz. Başlıklar, açıklamalar, örnekler, hata mesajları, madde işaretleri ve açıklayıcı metinler de bu dilde olmalı. Kod sözdizimini, ürün/kişi/kurum özel adlarını ve kaynaklardan alınan resmî başlıkları gerektiğinde özgün hâlinde koru; bunların çevresindeki açıklamaları seçilen dile çevir. Türkçe kullanma; yalnızca kullanıcı özellikle Türkçe isterse Türkçeye geç.`;
   if (mem.length) prompt += `\n\nKALICI KULLANICI HAFIZASI — ÖNCELİKLİ BAĞLAM:
 Aşağıdaki maddeler kullanıcının özellikle kaydettiği bilgilerdir. Her yeni mesajda önce ilgili notları kontrol et ve yanıtı bunlarla tutarlı ver. Kullanıcı kendi adı, yaşı, tercihleri, cihazı veya daha önce kaydettiği bir bilgiyi sorarsa ilgili notu doğrudan ve açıkça cevapla; notu görmezden gelme ve kullanıcıya tekrar sorma. Birden fazla not varsa yalnızca soruyla ilgili olanı kullan. Notlarda bilgi yoksa tahmin etme. Güncel web bilgisiyle çelişen kişisel tercih/geçmiş notlarını kendiliğinden silme; güncel olgular için doğrulanmış web bilgisini esas al.
 ${mem.map((item, i) => `${i + 1}. ${item}`).join('\n')}`;
