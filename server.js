@@ -199,10 +199,11 @@ function classifyRequest(text) {
 
   const broadFactLookup = /(nedir|ne demek|ne anlama gelir|kimdir|kim bu|kimin|kurucusu|yazarı|yönetmeni|oyuncusu|başkanı|ceo.?su|ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|tarihçesi|kökeni|kim buldu|kim keşfetti|nasıl çalışır|bilimsel açıklaması|araştırmalar ne diyor|araştırmalar gösteriyor mu|farkı ne|karşılaştır|kıyasla|avantajları|dezavantajları|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
 
-  // İstiklâl Marşı gibi tam ve değişmez metin isteklerinde modelin hafızasından söz üretmesini engelle; doğrulanmış kaynak ara.
-  const canonicalTextRequest = /(istikl[aâ]l\s*mar[sş][ıi]|t[uü]rk(ische)?\s*nationalhymne|nationalhymne\s*(der\s*)?t[uü]rkei)/i.test(t);
-  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || modernTechOrEntity || canonicalTextRequest;
-  return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general' };
+  // Değişmez bir eserin tam metni isteniyorsa arama yap; ayrıca aşağıda güvenli sunucu kontrolü uygula.
+  const canonicalWork = /(istikl[aâ]l\\s*mar[sş][ıi]|t[uü]rk(ische)?\\s*nationalhymne|nationalhymne\\s*(der\\s*)?t[uü]rkei)/i.test(t);
+  const asksForFullCanonicalText = canonicalWork && /(tam metin|tamamını|tamamini|tüm sözleri|bütün sözleri|full text|complete text|lyrics|полный текст|весь текст|полностью|vollständige[rn]?\\s+(text|fassung)|ganze[rn]?\\s+text)/i.test(t);
+  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || modernTechOrEntity || canonicalWork;
+  return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general', asksForFullCanonicalText };
 }
 function getHorizonDays(text) {
   const t = String(text || '').toLocaleLowerCase('tr-TR');
@@ -1423,6 +1424,28 @@ function createServer() {
           }
         }
         if (searchErrors.length) sendDeveloperProblemEmail(searchErrors.join(' | '), 'fast-web-search').catch(e => console.error('Geliştirici arama bildirimi:', e.message));
+
+        // Tam ve değişmez eser metinlerinde modelin metin uydurmasına izin verme.
+        // Arama başlıkları ve kısa snippet'lar tam metnin doğrulandığı anlamına gelmez.
+        if (intent.asksForFullCanonicalText) {
+          const langKey = Object.prototype.hasOwnProperty.call(LANGS, lang) ? lang : 'tr';
+          const safeText = {
+            tr: 'İstiklâl Marşı’nın tam metnini şu anda güvenilir ve doğrulanmış bir kaynaktan teyit edemiyorum. Bu nedenle eksik veya uydurma dizeleri tam metinmiş gibi sunmayacağım.',
+            en: 'I cannot currently verify the complete text of the Turkish national anthem from a reliable source, so I will not present incomplete or invented lines as the full text.',
+            de: 'Ich kann den vollständigen Text der türkischen Nationalhymne derzeit nicht anhand einer verlässlichen Quelle bestätigen. Deshalb gebe ich keine unvollständigen oder erfundenen Zeilen als vollständigen Text aus.',
+            ru: 'Сейчас я не могу подтвердить полный текст государственного гимна Турции по надёжному источнику, поэтому не буду выдавать неполные или выдуманные строки за полный текст.',
+            fr: 'Je ne peux pas vérifier actuellement le texte intégral de l’hymne national turc à partir d’une source fiable. Je ne présenterai donc pas de vers incomplets ou inventés comme le texte complet.',
+            es: 'Ahora mismo no puedo verificar el texto completo del himno nacional turco en una fuente fiable, así que no presentaré versos incompletos o inventados como si fueran el texto íntegro.',
+            ar: 'لا أستطيع حاليًا التحقق من النص الكامل للنشيد الوطني التركي من مصدر موثوق، لذلك لن أقدّم أبياتًا ناقصة أو مختلقة على أنها النص الكامل.'
+          };
+          return send(res, 200, {
+            text: safeText[langKey] || safeText.tr,
+            sources: [],
+            model: 'ÖMER AI Doğruluk Koruması',
+            task: 'canonical_text_verification',
+            webSearch: { attempted: searchDecision, resultCount: sources.length, verifiedFullText: false }
+          });
+        }
 
         let searchContext = '';
         if (searchDecision && researchText) {
