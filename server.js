@@ -1,7 +1,7 @@
 'use strict';
 
 // ÖMER AI — akıllı arama, doğru niyet algılama ve kısa cevap sürümü
-// Render değişkenleri: GROQ_API_KEY, GROQ_CHAT_MODEL, GROQ_REASONING_MODEL, GROQ_VISION_MODEL
+// Render değişkenleri: GROQ_API_KEY, GROQ_CHAT_MODEL, GROQ_REASONING_MODEL, GROQ_VISION_MODEL, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_CHAT_MODEL
 
 const http = require('http');
 const fs = require('fs');
@@ -10,6 +10,10 @@ const net = require('net');
 const dns = require('dns').promises;
 
 const KEY = process.env.GROQ_API_KEY || '';
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
+const CLOUDFLARE_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
+const CLOUDFLARE_MODEL = process.env.CLOUDFLARE_CHAT_MODEL || '@cf/zai-org/glm-4.7-flash';
+const CLOUDFLARE_ENABLED = !!(CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN);
 const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
@@ -974,7 +978,9 @@ function classifyTask(text, hasImage = false) {
 
 function chooseModel({ hasImage, text }) {
   const task = classifyTask(text, hasImage);
+  // GLM-4.7-Flash metin görevlerinde kullanılır; görsel görevleri şimdilik Groq'ta kalır.
   if (task === 'vision') return VISION_MODEL;
+  if (CLOUDFLARE_ENABLED) return CLOUDFLARE_MODEL;
   if (task === 'reasoning') return REASONING_MODEL;
   return MODEL;
 }
@@ -1090,7 +1096,30 @@ async function groq(body, timeoutMs = 120000) {
   return data;
 }
 
+async function cloudflareAI(body, timeoutMs = 120000) {
+  if (!CLOUDFLARE_ENABLED) throw new Error('Cloudflare Workers AI için CLOUDFLARE_ACCOUNT_ID ve CLOUDFLARE_API_TOKEN eksik.');
+  const payload = { ...body, model: body.model || CLOUDFLARE_MODEL };
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(CLOUDFLARE_ACCOUNT_ID)}/ai/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(Math.max(500, timeoutMs))
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.error?.message || data.errors?.[0]?.message || data.message || '';
+    if (response.status === 429) throw new Error('Cloudflare Workers AI kullanım kotası veya istek sınırı aşıldı.');
+    if (response.status === 401 || response.status === 403) throw new Error('Cloudflare API token yetkisiz veya geçersiz. Workers AI iznini ve Account ID değerini kontrol et.');
+    throw new Error(detail || `Cloudflare Workers AI hatası: ${response.status}`);
+  }
+  return data;
+}
+
 async function requestModel(body, timeoutMs = 120000) {
+  if (String(body?.model || '').startsWith('@cf/')) return cloudflareAI(body, timeoutMs);
   return groq(body, timeoutMs);
 }
 
@@ -1623,8 +1652,8 @@ function createServer() {
 if (require.main === module) {
   createServer().listen(PORT, () => {
     console.log('ÖMER AI hazır.');
-    console.log('Sohbet sağlayıcısı: Groq');
-    console.log('Sohbet modeli:', MODEL);
+    console.log('Sohbet sağlayıcısı:', CLOUDFLARE_ENABLED ? 'Cloudflare Workers AI' : 'Groq');
+    console.log('Sohbet modeli:', CLOUDFLARE_ENABLED ? CLOUDFLARE_MODEL : MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
     console.log('Arama motorları: Google News RSS + Firecrawl + Chromium Bing + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
