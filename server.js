@@ -1,7 +1,7 @@
 'use strict';
 
 // ÖMER AI — akıllı arama, doğru niyet algılama ve kısa cevap sürümü
-// Render değişkenleri: GROQ_API_KEY, GROQ_CHAT_MODEL, GROQ_REASONING_MODEL, GROQ_VISION_MODEL, AI_PROVIDER, OPENROUTER_API_KEY, OPENROUTER_MODEL
+// Render değişkenleri: GROQ_API_KEY, GROQ_CHAT_MODEL, GROQ_REASONING_MODEL, GROQ_VISION_MODEL
 
 const http = require('http');
 const fs = require('fs');
@@ -10,9 +10,6 @@ const net = require('net');
 const dns = require('dns').promises;
 
 const KEY = process.env.GROQ_API_KEY || '';
-const AI_PROVIDER = String(process.env.AI_PROVIDER || 'groq').trim().toLowerCase();
-const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || '';
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || 'z-ai/glm-5.3:free';
 const MODEL = process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
 const REASONING_MODEL = process.env.GROQ_REASONING_MODEL || 'qwen/qwen3.8-27b';
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b';
@@ -978,7 +975,6 @@ function classifyTask(text, hasImage = false) {
 function chooseModel({ hasImage, text }) {
   const task = classifyTask(text, hasImage);
   if (task === 'vision') return VISION_MODEL;
-  if (AI_PROVIDER === 'openrouter') return OPENROUTER_MODEL;
   if (task === 'reasoning') return REASONING_MODEL;
   return MODEL;
 }
@@ -1094,33 +1090,7 @@ async function groq(body, timeoutMs = 120000) {
   return data;
 }
 
-async function openrouter(body, timeoutMs = 120000) {
-  if (!OPENROUTER_KEY) throw new Error('OpenRouter seçili ancak OPENROUTER_API_KEY Render ortam değişkenlerinde tanımlı değil.');
-  const requestBody = { ...body, model: OPENROUTER_MODEL };
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${OPENROUTER_KEY}`,
-      'HTTP-Referer': 'https://omer-ai-server.onrender.com',
-      'X-Title': 'ÖMER AI'
-    },
-    body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(Math.max(500, timeoutMs))
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 429) throw new Error('OpenRouter ücretsiz kullanım sınırına ulaşıldı veya istek sınırı aşıldı.');
-    if (response.status === 401) throw new Error('OpenRouter API anahtarı geçersiz. Render ayarlarını kontrol et.');
-    throw new Error(data.error?.message || `OpenRouter API hatası: ${response.status}`);
-  }
-  return data;
-}
-
 async function requestModel(body, timeoutMs = 120000) {
-  if (AI_PROVIDER === 'openrouter' && body.model === OPENROUTER_MODEL) {
-    return openrouter(body, timeoutMs);
-  }
   return groq(body, timeoutMs);
 }
 
@@ -1653,8 +1623,8 @@ function createServer() {
 if (require.main === module) {
   createServer().listen(PORT, () => {
     console.log('ÖMER AI hazır.');
-    console.log('Sohbet sağlayıcısı:', AI_PROVIDER);
-    console.log('Sohbet modeli:', AI_PROVIDER === 'openrouter' ? OPENROUTER_MODEL : MODEL);
+    console.log('Sohbet sağlayıcısı: Groq');
+    console.log('Sohbet modeli:', MODEL);
     console.log('Akıl yürütme modeli:', REASONING_MODEL);
     console.log('Görsel modeli:', VISION_MODEL);
     console.log('Arama motorları: Google News RSS + Firecrawl + Chromium Bing + Bing RSS + DuckDuckGo + DuckDuckGo Lite + Mojeek + Yahoo + Brave');
