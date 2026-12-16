@@ -978,9 +978,15 @@ function classifyTask(text, hasImage = false) {
 
 function chooseModel({ hasImage, text }) {
   const task = classifyTask(text, hasImage);
-  // GLM-4.7-Flash metin görevlerinde kullanılır; görsel görevleri şimdilik Groq'ta kalır.
+  // Görsel görevleri Groq'ta kalır.
   if (task === 'vision') return VISION_MODEL;
-  if (CLOUDFLARE_ENABLED) return CLOUDFLARE_MODEL;
+
+  // Cloudflare yalnızca web/kaynak doğrulaması gerektiren sorularda devreye girer.
+  // Selamlaşma, gündelik sohbet, kısa takipler ve normal yanıtlar hızlı Groq modelini kullanır.
+  const intent = classifyRequest(text);
+  if (intent.shouldSearch && CLOUDFLARE_ENABLED) return CLOUDFLARE_MODEL;
+
+  // Akıl yürütme ve kodlama görevleri Groq tarafında kalır.
   if (task === 'reasoning') return REASONING_MODEL;
   return MODEL;
 }
@@ -1410,7 +1416,7 @@ function createServer() {
           }
         }
         const task = classifyTask(lastUserText, hasImage);
-        const activeModel = chooseModel({ hasImage, text: lastUserText });
+        const activeModel = chooseModel({ hasImage, text: interpretedText });
         const webEnabled = searchEnabled !== false && search !== false;
         const searchDecision = webEnabled && !hasImage && intent.shouldSearch;
         const plan = searchDecision ? makeSearchPlan(interpretedText, intent) : null;
