@@ -203,12 +203,15 @@ function classifyRequest(text) {
 
   // Genel tanım ve temel bilgi soruları (ör. "Fenerbahçe nedir?") Groq'ta hızlı yanıtlanır.
   // Web araması; güncellik, fiyat, tarih, sonuç veya açık kaynak talebi varsa devreye girer.
-  const broadFactLookup = /(ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|tarihçesi|kökeni|kim buldu|kim keşfetti|bilimsel açıklaması|araştırmalar ne diyor|araştırmalar gösteriyor mu|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
+  const broadFactLookup = /(ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|tarihçesi|tarihçe|kökeni|kim buldu|kim keşfetti|bilimsel açıklaması|araştırmalar ne diyor|araştırmalar gösteriyor mu|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
+  // Tarihçe/biyografi istekleri birden fazla somut tarih ve isim içerir;
+  // bunları modelin hafızasına bırakmak yerine kaynak araştırmasına yönlendir.
+  const historyLookup = /\\b(historia|history|geschichte|histoire|storia|biograf[ií]a|biography|chronology|timeline|fundaci[oó]n|founded|established)\\b|cu[eé]ntame|tell me (?:the )?(?:history|story)|tell me about/i.test(t);
 
   // Değişmez bir eserin tam metni isteniyorsa arama yap; ayrıca aşağıda güvenli sunucu kontrolü uygula.
   const canonicalWork = /(istikl[aâ]l\\s*mar[sş][ıi]|t[uü]rk(ische)?\\s*nationalhymne|nationalhymne\\s*(der\\s*)?t[uü]rkei)/i.test(t);
   const asksForFullCanonicalText = canonicalWork && /(tam metin|tamamını|tamamini|tüm sözleri|bütün sözleri|full text|complete text|lyrics|полный текст|весь текст|полностью|vollständige[rn]?\\s+(text|fassung)|ganze[rn]?\\s+text)/i.test(t);
-  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || modernTechOrEntity || canonicalWork;
+  const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || historyLookup || modernTechOrEntity || canonicalWork;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general', asksForFullCanonicalText };
 }
 function getHorizonDays(text) {
@@ -1490,6 +1493,33 @@ function createServer() {
             model: 'ÖMER AI Doğruluk Koruması',
             task: 'canonical_text_verification',
             webSearch: { attempted: searchDecision, resultCount: sources.length, verifiedFullText: false }
+          });
+        }
+
+        // Kaynak gerektiren bir istek araştırılamadıysa modeli hafızasından cevap vermeye bırakma.
+        // Bu kapalı-güvenli davranış, özellikle tarihçe ve biyografi sorularında uydurma
+        // tarih/istatistik üretmesini engeller.
+        if (searchDecision && !researchText) {
+          const failureMessages = {
+            tr: 'Şu anda güvenilir web kaynaklarına erişip bilgileri doğrulayamadım. Yanlış tarih veya bilgi vermemek için tahmin yürütmeyeceğim. Biraz sonra tekrar deneyebilirsin.',
+            en: 'I could not access and verify reliable web sources right now. I will not guess dates or facts. Please try again shortly.',
+            es: 'Ahora mismo no pude acceder a fuentes web fiables para verificar la información. No voy a inventar fechas ni datos. Puedes intentarlo de nuevo más tarde.',
+            de: 'Ich konnte derzeit keine zuverlässigen Webquellen erreichen und die Angaben überprüfen. Ich werde keine Daten oder Fakten erraten. Bitte versuche es später erneut.',
+            fr: 'Je n’ai pas pu accéder à des sources Web fiables pour vérifier les informations. Je ne vais pas inventer de dates ni de faits. Réessaie un peu plus tard.'
+          };
+          const langKey = Object.prototype.hasOwnProperty.call(failureMessages, lang) ? lang : 'tr';
+          return send(res, 200, {
+            text: failureMessages[langKey],
+            sources: [],
+            model: 'ÖMER AI Doğrulama Koruması',
+            task,
+            webSearch: {
+              attempted: true,
+              resultCount: 0,
+              error: 'Kaynaklar doğrulanamadı.',
+              kind: intent.kind,
+              query: plan?.queries || null
+            }
           });
         }
 
