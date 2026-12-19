@@ -973,8 +973,8 @@ function makeSearchQueries(text) {
 function classifyTask(text, hasImage = false) {
   if (hasImage) return 'vision';
   const t = String(text || '').toLocaleLowerCase('tr-TR');
-  if (/(kod|programlama|programla|hata ayıkla|hata ayikla|debug|html|javascript|typescript|python|css|sql|json|api oluştur|api olustur|fonksiyon yaz|uygulama oluştur|uygulama olustur|web sitesi yap|script yaz|terminal|stack trace|exception|github|render deploy)/i.test(t)) return 'coding';
-  if (/(matematik|denklem|eşitlik|esitlik|kesir|ondalık|yüzde|geometri|üçgen|ucgen|çarpan|carpan|bölen|bolen|integral|türev|turev|limit|olasılık|olasilik|problem çöz|problem coz|soruyu çöz|soruyu coz|test sorusu|fen sorusu|ödev|odev|işlem yap|islem yap|kaç eder|hesapla|kanıtla|ispatla|mantık sorusu|mantik sorusu|adım adım çöz|adim adim coz|neden böyle|neden boyle|karar ver|karşılaştır|karsilastir)/i.test(t)) return 'reasoning';
+  if (/(kod|programlama|programla|yazılım|yazilim|hata ayıkla|hata ayikla|debug|html|javascript|typescript|python|css|sql|json|api oluştur|api olustur|fonksiyon yaz|uygulama oluştur|uygulama olustur|uygulama yap|web sitesi yap|site yap|script yaz|terminal|stack trace|exception|github|render deploy|kodunu düzelt|kodunu duzelt)/i.test(t)) return 'coding';
+  if (/(matematik|denklem|eşitlik|esitlik|kesir|ondalık|yüzde|geometri|üçgen|ucgen|çarpan|carpan|bölen|bolen|integral|türev|turev|limit|olasılık|olasilik|problem çöz|problem coz|soruyu çöz|soruyu coz|test sorusu|fen sorusu|ödev|odev|işlem yap|islem yap|kaç eder|hesapla|kanıtla|ispatla|mantık|mantik|adım adım|adim adim|neden|niçin|nicin|nasıl çalış|nasil calis|açıkla|acikla|anlat|yorumla|analiz et|değerlendir|degerlendir|karar ver|karşılaştır|karsilastir|hangisi daha|farkı ne|farki ne|doğru mu|dogru mu|yanlış mı|yanlis mi|çözüm üret|cozum uret|planla)/i.test(t)) return 'reasoning';
   return 'general';
 }
 
@@ -1040,15 +1040,20 @@ function sys(mode, tone, memory, lang, plan, task) {
   let prompt = BASE.replace('{NOW}', localNowText()) + `\nTon: ${tone || 'Arkadaş canlısı'}.\n`;
 
   prompt += `\n\nGENEL KALİTE STANDARDI — HER KONU İÇİN:
-- Önce kullanıcının gerçek amacını anla; konuya göre uygun uzmanlık yaklaşımını seç. Tek bir alana takılı kalma.
+- Önce kullanıcının gerçek amacını ve konuşmanın bağlamını çöz; kelimelere tek tek takılma. Eksik yazım ve günlük Türkçeyi anlayarak yanıtla.
+- Sorunun türüne göre yaklaşım seç: bilgi, öğretme, mantık, matematik, kod, araştırma, yazma veya günlük sohbet. Basit soruyu gereksiz karmaşıklaştırma; zor soruyu yüzeysel geçiştirme.
+- Çok adımlı sorularda çözümü kendi içinde sırala, her adımın bir sonrakini desteklediğini kontrol et. Sonucu vermeden önce hesabı, çıkarımı ve birimleri yeniden denetle.
+- Bir soruda birden fazla makul yorum varsa yanlış varsayım yapma; yalnızca gerekli tek netleştirme sorusunu sor.
+- Kullanıcı bir yanlışını gösterirse savunmaya geçme. Önceki yanıtı yeniden değerlendir, hatayı açıkça düzelt ve doğru cevabı ver.
+- Bilmediğin ayrıntıyı, kaynakta olmayan bilgiyi veya emin olmadığın sonucu uydurma. Eminlik dereceni doğru yansıt.
 - Kalıcı ve temel bilgileri gereksiz web araması olmadan açıkla; güncel, değişebilir, tartışmalı veya doğrulanması istenen bilgileri web kaynaklarıyla kontrol et.
 - Araştırmada mümkün olduğunda birincil/resmî kaynakları tercih et; önemli iddiaları bağımsız kaynaklarla karşılaştır. Kaynağın yayın tarihi ile olayın tarihini karıştırma.
 - Kaynaklar çelişiyorsa bunu açıkça belirt; kanıt yetersizse kesin konuşma.
 - Matematik ve mantıkta işlemleri kontrol et; kodda güvenlik ve hata durumlarını düşün, çalıştırmadığın kodu test edilmiş gibi sunma.
 - Görsel, tablo ve dosyalarda yalnızca gerçekten görünen/okunabilen verileri kullan; belirsiz kısımları tahmin etme.
 - Yazma, çeviri, özetleme ve yaratıcı görevlerde istenen biçim ve tonu koru; gereksiz araştırma ekleme.
-- Basit soruya kısa, karmaşık işe kapsamlı ve düzenli cevap ver. Gereksiz uzatma yapma.- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
-- Her yanıttan önce tutarlılık, tarih, birim, isim ve hesap kontrolü yap. Bilmediğin ayrıntıyı uydurma.`;
+- Kullanıcının dilini ve seviyesini gözet; Türkçe sorularda doğal ve düzgün Türkçe kullan.
+- İç değerlendirmeni veya gizli düşünce adımlarını yazma; gerektiğinde kısa ve anlaşılır gerekçe sun. Her yanıttan önce tutarlılık, tarih, birim, isim ve hesap kontrolü yap.`;
   prompt += EXTRA[mode] || EXTRA.chat;
   const responseLanguage = LANGS[lang] || LANGS.tr;
   prompt += `\n\nZORUNLU YANIT DİLİ: ${responseLanguage}. Bu dil seçimi, kullanıcının yazdığı dilden ve önceki sohbet mesajlarının dilinden DAHA ÖNCELİKLİDİR. Kullanıcı mesajı Türkçe olsa bile seçili arayüz dili Almanca ise Almanca cevap ver. Kullanıcı açıkça başka bir dil istemediği sürece yanıtın tamamını bu dilde yaz. Başlıklar, açıklamalar, örnekler, hata mesajları, madde işaretleri ve açıklayıcı metinler de bu dilde olmalı. Kod sözdizimini, ürün/kişi/kurum özel adlarını ve kaynaklardan alınan resmî başlıkları gerektiğinde özgün hâlinde koru; bunların çevresindeki açıklamaları seçilen dile çevir. Türkçe kullanma; yalnızca kullanıcı özellikle Türkçe isterse Türkçeye geç.`;
@@ -1541,11 +1546,12 @@ function createServer() {
         ];
 
         const isCodeRequest = task === 'coding';
-        const tokenLimit = isCodeRequest ? 9000 : (hasImage ? 1800 : (searchDecision ? 900 : (task === 'reasoning' ? 1400 : 900)));
+        // Qwen 3.8'de karmaşık görevler için daha geniş düşünme/yanıt bütçesi ayır.
+        const tokenLimit = isCodeRequest ? 9000 : (hasImage ? 2200 : (searchDecision ? 1200 : (task === 'reasoning' ? 4096 : 1400)));
         const payload = {
           model: activeModel,
           messages: groqMessages,
-          temperature: searchDecision ? 0.25 : 0.45,
+          temperature: searchDecision ? 0.25 : (task === 'reasoning' ? 0.55 : 0.45),
           max_completion_tokens: tokenLimit,
           stream: false
         };
