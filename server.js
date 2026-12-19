@@ -206,10 +206,10 @@ function classifyRequest(text) {
   const broadFactLookup = /(ne zaman kuruldu|hangi yıl(da)? kuruldu|hangi tarihte|ne zaman yayınlandı|kaç yaşında|kaç yılında|nerede bulunur|hangi ülkede|hangi şehirde|hangi takımda|hangi şirkette|kaç para|fiyatı ne|güncel fiyat|özellikleri neler|sonuçları ne|istatistikleri|tarihçesi|tarihçe|kökeni|kim buldu|kim keşfetti|bilimsel açıklaması|araştırmalar ne diyor|araştırmalar gösteriyor mu|kaynağı nedir|doğru mu|gerçek mi)/i.test(t);
   // Tarihçe/biyografi istekleri birden fazla somut tarih ve isim içerir;
   // bunları modelin hafızasına bırakmak yerine kaynak araştırmasına yönlendir.
-  const historyLookup = /\\b(historia|history|geschichte|histoire|storia|biograf[ií]a|biography|chronology|timeline|fundaci[oó]n|founded|established)\\b|cu[eé]ntame|tell me (?:the )?(?:history|story)|tell me about/i.test(t);
+  const historyLookup = /\b(historia|history|geschichte|histoire|storia|biograf[ií]a|biography|chronology|timeline|fundaci[oó]n|founded|established)\b|cu[eé]ntame|tell me (?:the )?(?:history|story)|tell me about/i.test(t);
 
   // Değişmez bir eserin tam metni isteniyorsa arama yap; ayrıca aşağıda güvenli sunucu kontrolü uygula.
-  const canonicalWork = /(istikl[aâ]l\\s*mar[sş][ıi]|t[uü]rk(ische)?\\s*nationalhymne|nationalhymne\\s*(der\\s*)?t[uü]rkei)/i.test(t);
+  const canonicalWork = /(istikl[aâ]l\s*mar[sş][ıi]|t[uü]rk(ische)?\s*nationalhymne|nationalhymne\s*(der\s*)?t[uü]rkei)/i.test(t);
   const asksForFullCanonicalText = canonicalWork && /(tam metin|tamamını|tamamini|tüm sözleri|bütün sözleri|full text|complete text|lyrics|полный текст|весь текст|полностью|vollständige[rn]?\\s+(text|fassung)|ganze[rn]?\\s+text)/i.test(t);
   const shouldSearch = EXPLICIT_RESEARCH_RE.test(t) || FRESH_RE.test(t) || broadFactLookup || historyLookup || modernTechOrEntity || canonicalWork;
   return { shouldSearch, kind: shouldSearch ? 'general_research' : 'general', asksForFullCanonicalText };
