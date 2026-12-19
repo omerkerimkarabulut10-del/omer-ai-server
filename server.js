@@ -1630,7 +1630,38 @@ function createServer() {
           }
         }
         let answer = response.choices?.[0]?.message?.content;
-        if (typeof answer === 'string') answer = answer.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+        if (typeof answer === 'string') answer = answer.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+
+        // Qwen bazen gizli akıl yürütme modunda boş content döndürebilir.
+        // Bu durumda aynı isteği reasoning parametreleri olmadan bir kez yeniden dene.
+        if (typeof answer !== 'string' || !answer.trim()) {
+          const firstChoice = response.choices?.[0] || {};
+          console.warn('Model boş yanıt döndürdü; sade istekle yeniden deneniyor:', JSON.stringify({
+            model: response.model || activeModel,
+            finishReason: firstChoice.finish_reason || null,
+            messageKeys: Object.keys(firstChoice.message || {}),
+            usage: response.usage || null
+          }));
+          const retryPayload = { ...payload, messages: payload.messages.map(m => ({ ...m })) };
+          delete retryPayload.reasoning_format;
+          delete retryPayload.reasoning_effort;
+          delete retryPayload.include_reasoning;
+          retryPayload.max_completion_tokens = Math.min(Number(retryPayload.max_completion_tokens) || 1200, 1200);
+          const retryResponse = await requestModel(retryPayload, 90000);
+          const retryAnswer = retryResponse.choices?.[0]?.message?.content;
+          if (typeof retryAnswer === 'string' && retryAnswer.trim()) {
+            response = retryResponse;
+            answer = retryAnswer.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
+          } else {
+            const retryChoice = retryResponse.choices?.[0] || {};
+            console.warn('Sade model isteği de boş yanıt döndürdü:', JSON.stringify({
+              model: retryResponse.model || activeModel,
+              finishReason: retryChoice.finish_reason || null,
+              messageKeys: Object.keys(retryChoice.message || {}),
+              usage: retryResponse.usage || null
+            }));
+          }
+        }
         // İkinci aşama: taslak cevaptaki somut iddiaları açılmış kaynak metinleriyle denetle.
         if (searchDecision && researchText && typeof answer === 'string' && answer.trim()) {
           try {
