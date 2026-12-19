@@ -1105,7 +1105,20 @@ async function groq(body, timeoutMs = 120000) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 429) throw new Error('Groq kullanım kotası doldu veya istek sınırına ulaşıldı.');
+    if (response.status === 429) {
+      // Groq'un gerçek limit nedenini ve reset bilgisini koru; anahtar veya kullanıcı içeriği loglama.
+      const headers = {
+        retryAfter: response.headers.get('retry-after'),
+        remainingRequests: response.headers.get('x-ratelimit-remaining-requests'),
+        resetRequests: response.headers.get('x-ratelimit-reset-requests'),
+        remainingTokens: response.headers.get('x-ratelimit-remaining-tokens'),
+        resetTokens: response.headers.get('x-ratelimit-reset-tokens')
+      };
+      const providerMessage = String(data.error?.message || 'Sağlayıcı ayrıntı vermedi.').slice(0, 500);
+      console.warn('Groq 429 limit yanıtı:', JSON.stringify({ model: body.model, providerMessage, ...headers }));
+      const wait = headers.retryAfter ? ` Yaklaşık ${headers.retryAfter} saniye sonra tekrar dene.` : '';
+      throw new Error(`Groq 429: ${providerMessage}${wait}`);
+    }
     if (response.status === 401) throw new Error('Groq API anahtarı geçersiz. Render ayarlarını kontrol et.');
     throw new Error(data.error?.message || `Groq API hatası: ${response.status}`);
   }
@@ -1624,8 +1637,8 @@ function createServer() {
             const verificationPrompt = [
               'Sen ÖMER AI için bağımsız kaynak denetçisisin. Yeni bilgi üretme; taslak cevabı yalnızca verilen kaynak kanıtlarına göre kontrol et.',
               'Kullanıcı sorusu: ' + interpretedText,
-              'Taslak cevap: ' + answer.slice(0, 4000),
-              'Araştırma kanıtları: ' + researchText.slice(0, 4500),
+              'Taslak cevap: ' + answer.slice(0, 2600),
+              'Araştırma kanıtları: ' + researchText.slice(0, 2800),
               'Her somut iddiayı kaynak metniyle karşılaştır. Kaynakta açıkça bulunmayan tarih, sayı, isim, skor, fiyat veya turnuva aşamasını sil ya da doğrulanamadı diye düzelt. Arama özetini kanıt sayma. Resmî kaynağın açık ifadesini esas al. Çelişki varsa belirt. Doğru kısımları koru. Yeni URL veya kaynak uydurma. Yalnızca düzeltilmiş nihai cevabı yaz.'
             ].join('\\n\\n');
             const checked = await requestModel({
@@ -1635,7 +1648,7 @@ function createServer() {
                 { role: 'user', content: verificationPrompt }
               ],
               temperature: 0,
-              max_completion_tokens: 650,
+              max_completion_tokens: 450,
               stream: false
             }, 45000);
             const verifiedAnswer = checked.choices?.[0]?.message?.content;
